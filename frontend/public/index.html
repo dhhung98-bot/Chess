@@ -18,6 +18,14 @@
         <a href="#speed" data-mode="speed">3 分鐘速通</a>
         <a href="#leaderboard" data-mode="leaderboard">排行榜</a>
       </nav>
+      <div class="account">
+        <div class="account-controls">
+          <button id="account-open" class="button secondary" type="button">登入/註冊</button>
+          <span id="account-name" hidden></span>
+          <button id="account-logout" class="button secondary" type="button" hidden>登出</button>
+        </div>
+        <p id="account-status" role="status"></p>
+      </div>
     </div>
   </header>
   <main class="shell">
@@ -112,6 +120,24 @@
       <a class="button primary ranking-cta" href="#speed">開始速通</a>
     </section>
   </main>
+
+  <dialog id="account-dialog" aria-labelledby="account-title">
+    <form id="account-form" method="dialog">
+      <h2 id="account-title">登入</h2>
+      <div class="account-fields">
+        <label for="account-username">帳號</label>
+        <input id="account-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+        <label for="account-password">密碼</label>
+        <input id="account-password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <p id="account-feedback" class="status-text" role="status"></p>
+      <div class="actions">
+        <button id="account-submit" class="button primary" type="submit">登入</button>
+        <button id="account-switch" class="button secondary" type="button">建立新帳號</button>
+        <button id="account-close" class="button quiet" type="button">取消</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="promotion-dialog" aria-labelledby="promotion-title">
     <form method="dialog">

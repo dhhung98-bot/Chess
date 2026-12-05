@@ -111,3 +111,16 @@ dialog::backdrop { background: #1b2d22a0; }
   .ranking-toolbar h2 { font-size: 17px; }
   .ranking-toolbar .button { padding-inline: 8px; font-size: 14px; }
 }
+
+.account { margin-left: auto; text-align: right; }
+.account-controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.account-controls .button { min-height: 36px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
+#account-name { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+#account-status { color: var(--muted); font-size: 13px; }
+#account-dialog { width: 360px; }
+.account-fields { display: grid; gap: 8px; margin-top: 16px; }
+.account-fields label:not(:first-child) { margin-top: 4px; }
+@media (max-width: 760px) {
+  .site-header .header-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .site-header .navigation { grid-column: 1 / -1; grid-row: 2; margin-left: 0; }
+}

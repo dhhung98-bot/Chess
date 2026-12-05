@@ -3,6 +3,7 @@ import { apiBase } from './config.mjs';
 import { krkFen, bestMove, DRAW, nextPuzzle } from './krk.mjs';
 import { banks } from './positions.mjs';
 import { Board } from './board.mjs';
+import { setupAccount } from './account.mjs';
 
 const el = id => document.getElementById(id);
 const setText = (id, text) => { el(id).textContent = text; };
@@ -504,5 +505,6 @@ if (invitation && roomCode.test(invitation)) {
   el('room-code').value = invitation;
   if (room.session?.code !== invitation) room.session = null;
 }
+setupAccount(api, stored, remember);
 showMode();
 setInterval(tick, 200);

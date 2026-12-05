@@ -1,6 +1,7 @@
 import { HttpError, json } from './http.mjs';
 import { createRoom, joinRoom, roomAction } from './rooms.mjs';
 import { createRun, leaderboard, runAction } from './runs.mjs';
+import { accountSession, loginAccount, logoutAccount, registerAccount } from './accounts.mjs';
 
 const roomRoute = /^\/api\/rooms\/([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})(?:\/(join|move|resign))?$/;
 const runRoute = /^\/api\/runs\/([0-9a-f-]{36})(?:\/(move|skip))?$/;
@@ -9,6 +10,10 @@ async function route(request, env, ctx, path) {
   const now = Date.now();
   const db = env.DB;
   const method = request.method;
+  if (path === '/api/auth/register' && method === 'POST') return registerAccount(db, request);
+  if (path === '/api/auth/login' && method === 'POST') return loginAccount(db, request);
+  if (path === '/api/auth/session' && method === 'GET') return accountSession(db, request, now);
+  if (path === '/api/auth/logout' && method === 'POST') return logoutAccount(db, request);
   if (path === '/api/health' && method === 'GET') {
     await db.prepare('SELECT 1 FROM runs LIMIT 1').first();
     return { status: 'ok' };
