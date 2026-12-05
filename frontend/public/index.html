@@ -3,20 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f4ee">
+  <meta name="theme-color" content="#13231f">
   <title>王車棋室</title>
+  <link rel="canonical" href="https://chess.gb10vip.com/">
+  <link rel="icon" href="favicon.ico" sizes="16x16 32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
-      <a class="wordmark" href="#coach"><span class="mark" aria-hidden="true">♜</span><span>王車棋室</span></a>
+      <a class="wordmark" href="#coach"><img src="brand-mark.png" width="42" height="42" alt=""><span>王車棋室</span></a>
       <nav class="navigation" aria-label="遊戲模式">
         <a href="#coach" data-mode="coach">AI 練習</a>
+        <a href="#copilot" data-mode="copilot">AI 副駕駛</a>
         <a href="#online" data-mode="online">線上對戰</a>
         <a href="#speed" data-mode="speed">3 分鐘速通</a>
         <a href="#leaderboard" data-mode="leaderboard">排行榜</a>
+        <a href="#history" data-mode="history">我的棋譜</a>
       </nav>
       <div class="account">
         <div class="account-controls">
@@ -37,29 +42,55 @@
     <div id="game-layout" class="layout">
       <section class="board-frame" aria-label="棋局">
         <div class="board-bar">
-          <span id="board-side">♔　你執白方</span>
-          <span id="board-state" class="board-state">白方回合</span>
+          <span id="board-context">王車對單王</span>
+          <div class="board-indicators">
+            <div class="board-metrics" data-board-actions="speed" hidden>
+              <strong id="timer" role="timer" aria-label="剩餘時間">3:00</strong>
+              <span><strong id="score">0</strong> 次將死</span>
+            </div>
+            <span id="board-state" class="board-state">白方回合</span>
+          </div>
         </div>
         <div class="board-stage">
           <div id="board" class="board" role="group" aria-label="西洋棋棋盤"></div>
+          <canvas id="assistant-arrow" class="assistant-arrow" width="768" height="768" aria-hidden="true" hidden></canvas>
           <div id="board-overlay" class="board-overlay" hidden><span id="overlay-text"></span></div>
         </div>
-        <div class="board-foot"><span id="board-context">王車對單王</span><span id="board-last-move"></span></div>
+        <div class="board-foot">
+          <div class="board-player"><span id="board-side">♔　你執白方</span><span id="board-last-move"></span></div>
+          <div class="board-actions">
+            <button id="assistant-hint" class="button primary" type="button" disabled>建議</button>
+            <button id="new-practice" class="button secondary" data-board-actions="coach" type="button">換一個局面</button>
+            <button id="copilot-restart" class="button secondary" data-board-actions="copilot" type="button" hidden>重新開始</button>
+            <p id="assistant-hint-text" class="assistant-hint-text" role="status" hidden></p>
+          </div>
+        </div>
       </section>
       <aside class="controls" aria-label="遊戲操作">
         <section id="coach-panel" class="control-card" data-panel="coach">
-          <h2>棋局助手</h2>
-          <p id="coach-status" class="status-text" role="status">輪到你走棋。</p>
-          <div id="hint-card" class="hint-card" hidden>
-            <span>建議走法</span>
-            <strong id="hint-move"></strong>
-            <p id="hint-detail"></p>
-          </div>
-          <div class="actions">
-            <button id="hint" class="button primary" type="button">給我提示</button>
-            <button id="new-practice" class="button secondary" type="button">換一個局面</button>
-          </div>
+          <h2>王車殘局</h2>
+          <p id="coach-status" class="status-text game-status" role="status">輪到你走棋。</p>
           <p class="support-text">點選棋子後，棋盤會標出所有合法的目的地。</p>
+        </section>
+
+        <section class="control-card" data-panel="copilot" hidden>
+          <h2>與 Stockfish 對弈</h2>
+          <p id="copilot-status" class="status-text game-status" role="status"></p>
+          <div class="copilot-evaluation" aria-label="Stockfish 勝率估計">
+            <div class="copilot-evaluation-heading"><h3>勝率估計</h3><span id="copilot-balance">評估中…</span></div>
+            <div id="copilot-rate-bar" class="copilot-rate-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div id="copilot-rate-values" class="copilot-rate-values" hidden>
+              <span>白勝 <strong></strong></span><span>和棋 <strong></strong></span><span>黑勝 <strong></strong></span>
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="copilot-strength">電腦強度</label>
+            <select id="copilot-strength" class="copilot-strength">
+              <option value="easy">簡單</option>
+              <option value="normal" selected>普通</option>
+              <option value="hard">困難</option>
+            </select>
+          </div>
         </section>
 
         <section id="online-panel" class="control-card" data-panel="online" hidden>
@@ -91,10 +122,6 @@
 
         <section id="speed-panel" class="control-card" data-panel="speed" hidden>
           <h2>三分鐘挑戰</h2>
-          <div class="metrics">
-            <div><span>剩餘時間</span><strong id="timer" role="timer">3:00</strong></div>
-            <div><span>將死次數</span><strong id="score">0</strong></div>
-          </div>
           <p id="speed-status" class="status-text" role="status">將死一次得 1 分，接著挑戰下一個局面。</p>
           <form id="start-run" class="actions">
             <label for="player-name">排行榜暱稱</label>
@@ -107,6 +134,39 @@
             <a id="show-scores" class="button secondary" href="#leaderboard" hidden>查看排行榜</a>
           </div>
         </section>
+
+        <section class="control-card" data-panel="history" hidden>
+          <h2>復盤</h2>
+          <p id="history-summary" class="status-text"></p>
+          <div class="field-group">
+            <label for="history-ply" id="history-position">起始局面</label>
+            <input id="history-ply" type="range" min="0" value="0">
+            <div class="replay-controls">
+              <button id="history-prev" class="button secondary" type="button">上一步</button>
+              <button id="history-next" class="button secondary" type="button">下一步</button>
+            </div>
+          </div>
+          <div class="replay-analysis">
+            <strong id="history-accuracy"></strong>
+            <p id="history-move-score"></p>
+            <p id="history-analysis-status" class="support-text" role="status"></p>
+          </div>
+          <div class="actions">
+            <button id="history-analyze" class="button primary" type="button">分析準確度</button>
+            <button id="history-back" class="button secondary" type="button">回棋譜列表</button>
+          </div>
+        </section>
+
+        <section id="assistant-panel" class="control-card" hidden>
+          <h2>AI 教練</h2>
+          <p id="coach-quota" class="status-text"></p>
+          <label class="check-control" for="coach-toggle">
+            <input id="coach-toggle" type="checkbox" checked disabled>
+            自動講解我的每一步
+          </label>
+          <p id="coach-explanation" class="coach-explanation" role="status"></p>
+          <p class="support-text"><a href="stockfish/source.txt">Stockfish 原始碼與授權</a></p>
+        </section>
       </aside>
     </div>
 
@@ -118,6 +178,13 @@
         <tbody id="score-rows"></tbody>
       </table>
       <a class="button primary ranking-cta" href="#speed">開始速通</a>
+    </section>
+
+    <section id="history-list-panel" class="ranking" aria-label="我的棋譜" hidden>
+      <p id="history-status" class="status-text" role="status"></p>
+      <button id="history-login" class="button primary ranking-cta" type="button" hidden>登入查看棋譜</button>
+      <ul id="history-rows" class="history-rows" hidden></ul>
+      <button id="history-more" class="button secondary ranking-cta" type="button" hidden>載入更多</button>
     </section>
   </main>
 

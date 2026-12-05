@@ -41,7 +41,7 @@ export class Board {
     this.cells[index].button.tabIndex = 0;
   }
 
-  render({ game, color, selected, lastMove, hint }) {
+  render({ game, color, selected, lastMove, playable }) {
     const moves = selected ? game.moves({ square: selected, verbose: true }) : [];
     const destinations = new Set(moves.map(move => move.to));
     const inCheck = game.isCheck();
@@ -55,11 +55,10 @@ export class Board {
         ? `${square}，${chessPiece.color === 'w' ? '白' : '黑'}${names[chessPiece.type]}` : square);
       button.classList.toggle('dark', (row + col) % 2 === 1);
       button.classList.toggle('occupied', !!chessPiece);
+      button.classList.toggle('selectable', playable && chessPiece?.color === color);
       button.classList.toggle('selected', square === selected);
       button.classList.toggle('target', destinations.has(square));
       button.classList.toggle('last', square === lastMove?.from || square === lastMove?.to);
-      button.classList.toggle('hint', square === hint?.from);
-      button.classList.toggle('hint-destination', square === hint?.to);
       button.classList.toggle('in-check', inCheck && chessPiece?.type === 'k' && chessPiece.color === game.turn());
       piece.className = chessPiece?.color === 'w' ? 'piece white' : 'piece';
       piece.textContent = chessPiece ? symbols[chessPiece.type] : '';

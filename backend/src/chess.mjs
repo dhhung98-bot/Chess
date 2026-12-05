@@ -13,6 +13,8 @@ export function play(chess, { from, to, promotion }) {
 
 export function positionKey(fen) { return fen.split(' ', 4).join(' '); }
 
+export function moveCode(move) { return move.from + move.to + (move.promotion ?? ''); }
+
 export function chessOutcome(game, repetitions = 1) {
   if (game.isCheckmate()) return game.turn() === 'w' ? 'black_wins' : 'white_wins';
   if (game.isStalemate()) return 'stalemate';

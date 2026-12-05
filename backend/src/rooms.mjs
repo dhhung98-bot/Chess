@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import { chessOutcome, play, positionKey, startingFen } from './chess.mjs';
+import { chessOutcome, moveCode, play, positionKey, startingFen } from './chess.mjs';
 import { bearer, checkVersion, conflict, hashToken, notFound, randomString, readJson, sessionToken } from './http.mjs';
 
 export const roomAlphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -14,6 +14,8 @@ function state(room, color) {
     version: room.version,
     lastMove: room.last_move ? JSON.parse(room.last_move) : null,
     outcome: room.outcome,
+    initialFen: room.history_fen || room.fen,
+    moves: JSON.parse(room.history_moves || '[]'),
   };
 }
 
@@ -39,7 +41,7 @@ export async function joinRoom(db, code, now) {
   const secret = await hashToken(token);
   const row = await db.prepare(`UPDATE rooms SET black_secret = ?, version = version + 1
     WHERE code = ? AND black_secret IS NULL AND expires_at > ?
-    RETURNING code, black_secret, fen, last_move, outcome, version`).bind(secret, code, now).first();
+    RETURNING code, black_secret, fen, last_move, outcome, version, history_fen, history_moves`).bind(secret, code, now).first();
   if (row) return { ...state(row, 'b'), token };
   const exists = await db.prepare('SELECT 1 FROM rooms WHERE code = ? AND expires_at > ?').bind(code, now).first();
   if (!exists) throw notFound();
@@ -69,6 +71,8 @@ export async function roomAction(db, request, code, now, action) {
     const game = new Chess(room.fen);
     if (game.turn() !== color) throw conflict('現在輪到對手。');
     const move = play(game, body);
+    room.history_fen ||= room.fen;
+    room.history_moves = JSON.stringify([...JSON.parse(room.history_moves || '[]'), moveCode(move)]);
     room.fen = game.fen();
     const positions = JSON.parse(room.positions);
     const key = positionKey(room.fen);
@@ -76,8 +80,9 @@ export async function roomAction(db, request, code, now, action) {
     positions[key] = repeats;
     room.outcome = chessOutcome(game, repeats);
     room.last_move = JSON.stringify({ from: move.from, to: move.to, san: move.san });
-    const result = await db.prepare(`UPDATE rooms SET fen = ?, positions = ?, last_move = ?, outcome = ?, version = version + 1
-      WHERE code = ? AND version = ?`).bind(room.fen, JSON.stringify(positions), room.last_move, room.outcome, code, room.version).run();
+    const result = await db.prepare(`UPDATE rooms SET fen = ?, positions = ?, last_move = ?, outcome = ?,
+      history_fen = ?, history_moves = ?, version = version + 1 WHERE code = ? AND version = ?`)
+      .bind(room.fen, JSON.stringify(positions), room.last_move, room.outcome, room.history_fen, room.history_moves, code, room.version).run();
     if (!result.meta.changes) throw conflict('棋局已更新，請再試一次。');
   }
   room.version++;

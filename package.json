@@ -6,7 +6,8 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
-    "chess.js": "1.4.0"
+    "chess.js": "1.4.0",
+    "stockfish": "19.0.1"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-rc.6",

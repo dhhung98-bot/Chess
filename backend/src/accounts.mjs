@@ -91,14 +91,19 @@ async function accountTokenHash(request) {
   }
 }
 
-export async function accountSession(db, request, now) {
+export async function authorizedAccount(db, request, now) {
   const tokenHash = await accountTokenHash(request);
   const session = await db.prepare(`
-    SELECT accounts.username FROM account_sessions JOIN accounts USING (account_key)
+    SELECT accounts.account_key, accounts.username FROM account_sessions JOIN accounts USING (account_key)
     WHERE token_hash = ? AND expires_at > ?
   `).bind(tokenHash, now).first();
   if (!session) throw new HttpError(401, 'unauthorized', '請重新登入。');
   return session;
+}
+
+export async function accountSession(db, request, now) {
+  const { username } = await authorizedAccount(db, request, now);
+  return { username };
 }
 
 export async function logoutAccount(db, request) {

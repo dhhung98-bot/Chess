@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { bestMove, nextPuzzle } from '../../shared/krk.mjs';
 import { banks, table } from './generated-table.mjs';
-import { play } from './chess.mjs';
+import { moveCode, play } from './chess.mjs';
 import { badInput, bearer, checkVersion, conflict, hashToken, notFound, readJson, sessionToken } from './http.mjs';
 
 const duration = 180_000;
@@ -16,6 +16,9 @@ function state(run, now, turn = {}) {
     id: run.id, name: run.name, fen: run.fen, score: run.score,
     deadline: run.deadline, startedAt: run.deadline - duration, serverNow: now,
     ended: now >= run.deadline, version: run.version, ...turn,
+    round: run.round_no ?? 0, initialFen: run.history_fen || run.fen,
+    moves: JSON.parse(run.history_moves || '[]'),
+    completedRound: run.completed_round ? JSON.parse(run.completed_round) : null,
   };
 }
 
@@ -50,16 +53,22 @@ export async function runAction(db, request, id, now, action) {
   let event = 'skip';
   let lastMove = null;
   let nextFen;
+  const history = JSON.parse(run.history_moves || '[]');
+  run.history_fen ||= run.fen;
   if (action === 'move') {
     const game = new Chess(run.fen);
     const move = play(game, body);
+    history.push(moveCode(move));
     if (game.isCheckmate()) {
       nextFen = puzzle(++run.score, run.fen);
       run.last_mate_ms = now - (run.deadline - duration);
       event = 'mate';
     } else {
       const botMove = bestMove(game, table)?.move;
-      if (botMove) game.move({ from: botMove.from, to: botMove.to });
+      if (botMove) {
+        game.move({ from: botMove.from, to: botMove.to });
+        history.push(moveCode(botMove));
+      }
       if (!botMove || game.isDrawByFiftyMoves() || game.isInsufficientMaterial() || game.isStalemate()) {
         event = 'draw';
       } else {
@@ -70,11 +79,22 @@ export async function runAction(db, request, id, now, action) {
     }
   }
   nextFen ??= puzzle(run.score, run.fen);
-  const query = event === 'mate'
-    ? db.prepare(`UPDATE runs SET fen = ?, score = ?, last_mate_ms = ?, version = version + 1 WHERE id = ? AND version = ?`)
-      .bind(nextFen, run.score, run.last_mate_ms, id, run.version)
-    : db.prepare('UPDATE runs SET fen = ?, version = version + 1 WHERE id = ? AND version = ?')
-      .bind(nextFen, id, run.version);
+  run.round_no ??= 0;
+  if (event === 'move') run.history_moves = JSON.stringify(history);
+  else {
+    if (history.length) {
+      run.completed_round = JSON.stringify({ round: run.round_no, initialFen: run.history_fen, moves: history,
+        result: event === 'mate' ? 'w' : event === 'draw' ? 'draw' : 'ended' });
+    }
+    run.round_no++;
+    run.history_fen = nextFen;
+    run.history_moves = '[]';
+  }
+  const scoreColumns = event === 'mate' ? ', score = ?, last_mate_ms = ?' : '';
+  const scoreValues = event === 'mate' ? [run.score, run.last_mate_ms] : [];
+  const query = db.prepare(`UPDATE runs SET fen = ?, history_fen = ?, history_moves = ?, round_no = ?, completed_round = ?,
+    version = version + 1${scoreColumns} WHERE id = ? AND version = ?`)
+    .bind(nextFen, run.history_fen, run.history_moves, run.round_no, run.completed_round, ...scoreValues, id, run.version);
   if (!(await query.run()).meta.changes) throw conflict('這一局已更新，請再試一次。');
   run.fen = nextFen;
   run.version++;

@@ -11,7 +11,7 @@ export function notFound() { return new HttpError(404, 'not_found', '找不到�
 export function conflict(message) { return new HttpError(409, 'conflict', message); }
 export function json(data, headers) { return Response.json(data, { headers }); }
 
-export async function readJson(request) {
+export async function readJson(request, maxBytes = 2048) {
   if (!request.headers.get('Content-Type')?.startsWith('application/json')) {
     throw badInput('需要 JSON 資料。');
   }
@@ -24,7 +24,7 @@ export async function readJson(request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > 2048) {
+    if (size > maxBytes) {
       await reader.cancel();
       throw new HttpError(413, 'too_large', '請求內容太大。');
     }

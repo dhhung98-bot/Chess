@@ -1,9 +1,12 @@
 import { Chess } from './chess.mjs';
 import { apiBase } from './config.mjs';
-import { krkFen, bestMove, DRAW, nextPuzzle } from './krk.mjs';
+import { krkFen, bestMove, nextPuzzle } from './krk.mjs';
 import { banks } from './positions.mjs';
 import { Board } from './board.mjs';
 import { setupAccount } from './account.mjs';
+import { Copilot } from './copilot.mjs';
+import { GameAssistant, moveCode } from './assistant.mjs';
+import { GameHistory, gameResult } from './game-history.mjs';
 
 const el = id => document.getElementById(id);
 const setText = (id, text) => { el(id).textContent = text; };
@@ -11,21 +14,28 @@ const setHidden = (id, hidden) => { el(id).hidden = hidden; };
 const setDisabled = (id, disabled) => { el(id).disabled = disabled; };
 const labels = {
   coach: ['AI 練習', '用白王和白車將死黑王。需要幫忙時，請 AI 提示下一步。'],
+  copilot: ['AI 副駕駛', '你執白，Stockfish 執黑。你可以調整強度，或請它建議下一步。'],
   online: ['線上對戰', '邀請好友下完整的西洋棋，雙方在各自的裝置上走棋。'],
   speed: ['3 分鐘速通', '在時間結束前盡量多次將死黑王，分數會自動加入排行榜。'],
   leaderboard: ['排行榜', '依將死次數排名。同分時，以最後一次將死較快的玩家優先。'],
+  history: ['我的棋譜', '回看你的對局，逐步復盤並分析下棋準確度。'],
 };
 const roomCode = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/;
 const turnName = color => color === 'w' ? '白方' : '黑方';
 const speedPreview = new Chess(krkFen(banks[1][0]));
 const onlinePreview = new Chess();
-const coach = { game: new Chess(nextPuzzle(banks, 7)), message: '輪到你走棋。', busy: false, hint: null, lastMove: null };
+const coach = { game: new Chess(nextPuzzle(banks, 7)), message: '輪到你走棋。', busy: false, lastMove: null };
 const room = { session: stored('room'), state: null, game: null, busy: false, syncing: false, poll: null,
   error: '', failures: 0, lobby: '建立房間並分享邀請，或輸入好友的房間代碼。' };
 const run = { session: stored('run'), state: null, game: null, busy: false, deadline: 0, lastMove: null,
   message: '將死一次得 1 分，接著挑戰下一個局面。' };
 const invitation = new URLSearchParams(location.search).get('room')?.toUpperCase();
 const board = new Board(el('board'), chooseSquare);
+const copilot = new Copilot(render);
+const tokenForAccount = () => stored('account')?.token;
+const assistant = new GameAssistant(api, tokenForAccount);
+const library = new GameHistory(api, tokenForAccount, render);
+const localGameIds = new WeakMap();
 let tableRequest;
 let mode;
 let selected = null;
@@ -42,14 +52,14 @@ function remember(key, session) {
   } catch { /* The current tab can still play without storage. */ }
 }
 
-async function api(path, { method = 'GET', body, token, cache } = {}) {
+async function api(path, { method = 'GET', body, token, cache, keepalive } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let response;
   try {
     response = await fetch(`${apiBase}/api${path}`, {
-      method, headers, cache, body: body === undefined ? undefined : JSON.stringify(body),
+      method, headers, cache, keepalive, body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
   } catch { throw new Error('暫時無法連線，請稍後再試。'); }
@@ -73,6 +83,9 @@ function table() {
 }
 
 function currentBoard() {
+  if (mode === 'leaderboard') return null;
+  if (mode === 'history') return library.view();
+  if (mode === 'copilot') return copilot.view();
   if (mode === 'online') {
     const { state, game, busy } = room;
     const overlay = !state ? '建立或加入房間後開始' : !state.ready ? '等待好友加入' : '';
@@ -86,27 +99,37 @@ function currentBoard() {
       overlay: !run.state ? '開始計時後開局' : run.state.ended ? '時間到' : '',
       context: '王車對單王 · 速通', ended: !!run.state?.ended, seated: !!run.state };
   }
-  return { ...coach, hint: coach.hint?.move, playable: !coach.game.isGameOver() && !coach.busy && coach.game.turn() === 'w',
+  return { ...coach, playable: !coach.game.isGameOver() && !coach.busy && coach.game.turn() === 'w',
     color: 'w', context: '王車對單王', ended: coach.game.isGameOver(), seated: true };
 }
 
 function render() {
-  if (mode === 'leaderboard') return;
   const view = currentBoard();
+  setHidden('game-layout', !view);
+  setHidden('history-list-panel', mode !== 'history' || !!view);
+  assistant.update(mode, view);
+  if (!view) return;
   board.render({ ...view, selected: view.playable ? selected : null });
   setText('board-side', view.seated ? `${view.color === 'w' ? '♔' : '♚'}　你執${turnName(view.color)}` : '♔　棋盤預覽');
   setText('board-state', view.ended ? '棋局結束' : view.overlay ? '等待開始' : `${turnName(view.game.turn())}回合${view.game.isCheck() ? ' · 將軍' : ''}`);
+  el('board-state').dataset.turn = view.ended || view.overlay || view.game.turn() !== view.color ? 'waiting' : 'player';
   setText('board-context', view.context);
   setText('board-last-move', view.lastMove ? `上一步 ${view.lastMove.san}` : '');
   setHidden('board-overlay', !view.overlay);
   setText('overlay-text', view.overlay || '');
-  if (mode === 'coach') renderCoach(view);
+  if (mode === 'coach') {
+    setText('coach-status', coach.message);
+    recordLocal('coach', view.game);
+  }
+  if (mode === 'copilot') copilot.render(view);
+  if (mode === 'copilot') recordLocal('copilot', view.game);
   if (mode === 'online') renderRoom();
   if (mode === 'speed') renderRun();
+  if (mode === 'history') library.render();
 }
 
 async function chooseSquare(square) {
-  if (mode === 'leaderboard') return;
+  if (mode === 'leaderboard' || mode === 'history') return;
   const { game, color, playable } = currentBoard();
   if (!playable) return;
   const piece = game.get(square);
@@ -126,9 +149,12 @@ async function chooseSquare(square) {
   if (!move || mode !== activeMode || currentBoard().game !== game || !currentBoard().playable) return;
   selected = null;
   const payload = { from: move.from, to: move.to, promotion: move.promotion };
+  let accepted = true;
   if (mode === 'coach') await coachMove(payload);
-  if (mode === 'online') await sendRoomAction('move', payload);
-  if (mode === 'speed') await sendRunAction('move', payload);
+  if (mode === 'copilot') await copilot.play(payload);
+  if (mode === 'online') accepted = await sendRoomAction('move', payload);
+  if (mode === 'speed') accepted = await sendRunAction('move', payload);
+  if (accepted && mode === activeMode) assistant.coach(move, activeMode);
 }
 
 function promotion(moves) {
@@ -140,41 +166,18 @@ function promotion(moves) {
   }, { once: true }));
 }
 
-function renderCoach(view) {
-  setText('coach-status', coach.message);
-  setDisabled('hint', !view.playable);
-  setHidden('hint-card', !coach.hint);
-  if (!coach.hint) return;
-  const { move, distance } = coach.hint;
-  setText('hint-move', `${move.from} → ${move.to}`);
-  setText('hint-detail', distance === DRAW ? '這個局面無法強制將死。這一步可以繼續練習。'
-    : distance === 0 ? '這一步可立即將死。' : `照最佳走法，白方還需 ${Math.ceil((distance + 1) / 2)} 步將死。`);
-}
-
-async function showHint() {
-  if (!currentBoard().playable) return;
-  const game = coach.game;
-  const fen = game.fen();
-  try {
-    const distances = await table();
-    if (mode !== 'coach' || coach.game !== game || game.fen() !== fen) return;
-    coach.hint = bestMove(game, distances);
-  } catch { coach.message = '暫時無法載入提示，請再試一次。'; }
-  render();
-}
-
 function newPractice() {
+  recordLocal('coach', coach.game, true);
   const distances = [5, 7, 9, 11, 13, 15, 17];
   const difficulty = distances[Math.floor(Math.random() * distances.length)];
   coach.game = new Chess(nextPuzzle(banks, difficulty, coach.game.fen()));
-  Object.assign(coach, { message: '輪到你走棋。', hint: null, lastMove: null, busy: false });
+  Object.assign(coach, { message: '輪到你走棋。', lastMove: null, busy: false });
   selected = null;
   render();
 }
 
 async function coachMove(payload) {
   const game = coach.game;
-  coach.hint = null;
   coach.busy = true;
   const move = game.move(payload);
   coach.lastMove = move;
@@ -218,6 +221,7 @@ function receiveRoom(state) {
     if (mode === 'online') selected = null;
   }
   room.state = state;
+  recordRoom(state);
   room.error = '';
   room.failures = 0;
 }
@@ -281,15 +285,17 @@ async function enterRoom(path) {
 }
 
 async function sendRoomAction(action, body = {}) {
-  if (room.busy || !room.state || room.state.outcome) return;
+  if (room.busy || !room.state || room.state.outcome) return false;
   const { code, token } = room.session;
   room.busy = true;
   render();
   let conflict = false;
+  let accepted = false;
   try {
     receiveRoom(await api(`/rooms/${code}/${action}`, {
       method: 'POST', body: { ...body, version: room.state.version }, token,
     }));
+    accepted = true;
   } catch (error) {
     if (error.status === 404 || error.status === 401) clearRoom(error.message);
     else { room.error = error.message; conflict = error.status === 409; }
@@ -299,6 +305,7 @@ async function sendRoomAction(action, body = {}) {
     if (conflict) await syncRoom();
     else schedulePoll();
   }
+  return accepted;
 }
 
 async function shareRoom() {
@@ -345,6 +352,7 @@ function tick() {
   const remaining = run.deadline - performance.now();
   if (remaining > 0) { paintTimer(Math.ceil(remaining / 1000)); return; }
   run.state.ended = true;
+  recordRun(run.state);
   run.message = finishedMessage(run.state.score);
   selected = null;
   render();
@@ -359,6 +367,7 @@ function receiveRun(state, sent) {
   if (run.state && state.version < run.state.version) return;
   run.deadline = performance.now() + Math.max(0, state.deadline - state.serverNow - (performance.now() - sent) / 2);
   run.state = state;
+  recordRun(state);
   run.game = new Chess(state.fen);
   run.lastMove = state.lastMove || null;
   if (mode === 'speed') selected = null;
@@ -381,7 +390,13 @@ async function startRun(name) {
     remember('run', run.session);
     receiveRun(state, sent);
   } catch (error) { run.message = error.message; }
-  finally { run.busy = false; if (mode === 'speed') render(); }
+  finally {
+    run.busy = false;
+    if (mode === 'speed') {
+      render();
+      if (run.state && matchMedia('(max-width: 700px)').matches) el('board').scrollIntoView({ block: 'center' });
+    }
+  }
 }
 
 async function restoreRun() {
@@ -397,15 +412,18 @@ async function restoreRun() {
 }
 
 async function sendRunAction(action, body = {}) {
-  if (run.busy || !run.state || run.state.ended || performance.now() >= run.deadline) return;
+  if (run.busy || !run.state || run.state.ended || performance.now() >= run.deadline) return false;
   const { id, token } = run.session;
+  const version = run.state.version;
   const sent = performance.now();
   run.busy = true;
   render();
   let conflict = false;
+  let accepted = false;
   try {
-    receiveRun(await api(`/runs/${id}/${action}`, { method: 'POST', token,
-      body: { ...body, version: run.state.version } }), sent);
+    const state = await api(`/runs/${id}/${action}`, { method: 'POST', token, body: { ...body, version } });
+    receiveRun(state, sent);
+    accepted = state.version > version;
   } catch (error) {
     if (error.status === 404 || error.status === 401) resetRun();
     run.message = error.message;
@@ -414,6 +432,39 @@ async function sendRunAction(action, body = {}) {
     run.busy = false;
     if (mode === 'speed') render();
     if (conflict) await restoreRun();
+  }
+  return accepted;
+}
+
+function recordLocal(gameMode, game, stopped = false) {
+  const token = tokenForAccount();
+  if (!token) return;
+  const position = game.fen();
+  const previous = localGameIds.get(game);
+  if (previous?.position === position && previous.token === token && previous.stopped === stopped) return;
+  const moves = game.history({ verbose: true });
+  if (!moves.length) return;
+  const id = previous?.id ?? crypto.randomUUID();
+  localGameIds.set(game, { id, position, token, stopped });
+  const result = gameResult(game);
+  library.record(id, { mode: gameMode, color: 'w', initialFen: moves[0].before,
+    moves: moves.map(moveCode), result: stopped && result === 'playing' ? 'ended' : result });
+}
+
+function recordRoom(state) {
+  if (!state.moves) return;
+  const result = { white_wins: 'w', black_resigns: 'w', black_wins: 'b', white_resigns: 'b' }[state.outcome]
+    ?? (state.outcome ? 'draw' : 'playing');
+  library.record(`room-${state.code}-${state.color}`, { mode: 'online', color: state.color, initialFen: state.initialFen,
+    moves: state.moves, result });
+}
+
+function recordRun(state) {
+  if (!state.moves) return;
+  for (const round of [state.completedRound, { ...state, result: state.ended ? 'ended' : 'playing' }]) {
+    if (!round?.moves.length) continue;
+    library.record(`run-${state.id}-${round.round}`, { mode: 'speed', color: 'w', initialFen: round.initialFen,
+      moves: round.moves, result: round.result });
   }
 }
 
@@ -452,6 +503,8 @@ function showMode() {
   const requested = location.hash.slice(1);
   const next = Object.hasOwn(labels, requested) ? requested : invitation && roomCode.test(invitation) ? 'online' : 'coach';
   if (mode === next) return;
+  if (mode === 'copilot') copilot.close();
+  if (mode === 'history') library.close();
   mode = next;
   selected = null;
   if (el('promotion-dialog').open) el('promotion-dialog').close('cancel');
@@ -460,19 +513,26 @@ function showMode() {
     else link.removeAttribute('aria-current');
   }
   for (const panel of document.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== mode;
+  for (const actions of document.querySelectorAll('[data-board-actions]')) actions.hidden = actions.dataset.boardActions !== mode;
   setText('page-title', labels[mode][0]);
   setText('page-description', labels[mode][1]);
-  setHidden('game-layout', mode === 'leaderboard');
   setHidden('leaderboard-panel', mode !== 'leaderboard');
   if (mode === 'leaderboard') loadLeaderboard();
   if (mode === 'online') syncRoom();
   if (mode === 'speed' && run.session) restoreRun();
+  if (mode === 'copilot') copilot.open();
+  if (mode === 'history') library.open();
   schedulePoll();
   render();
   tick();
 }
 
-el('hint').addEventListener('click', showHint);
+el('copilot-restart').addEventListener('click', () => {
+  selected = null;
+  recordLocal('copilot', copilot.game, true);
+  copilot.restart();
+});
+el('history-login').addEventListener('click', () => el('account-open').click());
 el('new-practice').addEventListener('click', newPractice);
 el('create-room').addEventListener('click', () => enterRoom('/rooms'));
 el('join-room').addEventListener('submit', event => {
@@ -505,6 +565,10 @@ if (invitation && roomCode.test(invitation)) {
   el('room-code').value = invitation;
   if (room.session?.code !== invitation) room.session = null;
 }
-setupAccount(api, stored, remember);
+setupAccount(api, stored, remember, () => {
+  assistant.accountChanged();
+  if (mode === 'history') library.open();
+  else if (mode) render();
+});
 showMode();
 setInterval(tick, 200);

@@ -1,4 +1,4 @@
-export function setupAccount(api, stored, remember) {
+export function setupAccount(api, stored, remember, onChange) {
   const el = id => document.getElementById(id);
   const dialog = el('account-dialog');
   const form = el('account-form');
@@ -19,6 +19,7 @@ export function setupAccount(api, stored, remember) {
     name.textContent = accountName;
     name.hidden = logout.hidden = !accountName;
     open.hidden = !!accountName;
+    onChange();
   }
 
   function setMode(register) {
@@ -95,9 +96,11 @@ export function setupAccount(api, stored, remember) {
       if (error.status === 401) {
         token = null;
         remember('account', null);
+        showAccount('');
       } else {
         status.textContent = error.message;
+        onChange();
       }
     }).finally(() => { open.disabled = false; });
-  }
+  } else onChange();
 }

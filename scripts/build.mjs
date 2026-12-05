@@ -34,8 +34,12 @@ await writeFile(resolve(root, 'backend/src/generated-table.mjs'),
   + `for (let i = 0; i < bytes.length; i++) table[i] = bytes.charCodeAt(i);\n`);
 
 const dist = resolve(root, 'frontend/dist');
+const stockfish = resolve(root, 'node_modules/stockfish');
+const { version: stockfishVersion } = JSON.parse(await readFile(resolve(stockfish, 'package.json'), 'utf8'));
+const liteSingle = `stockfish-${stockfishVersion.split('.')[0]}-lite-single`;
+const engineAssets = resolve(dist, 'stockfish');
 await rm(dist, { recursive: true, force: true });
-await mkdir(dist, { recursive: true });
+await mkdir(engineAssets, { recursive: true });
 await cp(resolve(root, 'frontend/public'), dist, { recursive: true });
 await Promise.all([
   cp(resolve(root, 'node_modules/chess.js/dist/esm/chess.js'), resolve(dist, 'chess.mjs')),
@@ -45,9 +49,21 @@ await Promise.all([
   writeFile(resolve(dist, 'positions.mjs'), bankModule),
   writeFile(resolve(dist, 'config.mjs'),
     `export const apiBase = ${JSON.stringify(api.origin)};\n`),
+  cp(resolve(stockfish, 'bin', `${liteSingle}.js`), resolve(engineAssets, 'engine.js')),
+  cp(resolve(stockfish, 'bin', `${liteSingle}.wasm`), resolve(engineAssets, 'engine.wasm')),
+  cp(resolve(stockfish, 'Copying.txt'), resolve(engineAssets, 'Copying.txt')),
+  writeFile(resolve(engineAssets, 'source.txt'), `Stockfish.js ${stockfishVersion} (lite single-threaded)
+Stockfish.js © Chess.com, LLC and the Stockfish contributors.
+Licensed under the GNU General Public License v3. See Copying.txt in this directory.
+Corresponding source and build instructions: https://github.com/nmrugg/stockfish.js/tree/v${stockfishVersion}
+`),
   writeFile(resolve(dist, '_headers'), `/*
   Content-Security-Policy: default-src 'self'; connect-src 'self' ${api.origin}; base-uri 'none'; frame-ancestors 'none'; object-src 'none'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
+
+/stockfish/engine.js
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'
 `),
 ]);
