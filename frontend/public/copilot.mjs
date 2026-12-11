@@ -7,7 +7,6 @@ const difficulties = {
   hard: { skill: 20, ms: 650 },
 };
 const assessment = { skill: 20, ms: 160 };
-const percentage = new Intl.NumberFormat('zh-Hant', { style: 'percent', maximumFractionDigits: 1 });
 
 export class Copilot {
   #engine;
@@ -26,7 +25,7 @@ export class Copilot {
     return {
       game: this.game, color: 'w', lastMove: this.lastMove,
       playable: !ended && !this.failed && !this.#task && this.game.turn() === 'w',
-      context: '西洋棋 · Stockfish', ended, seated: true,
+      context: '西洋棋 · Stockfish', ended, seated: true, rates: this.rates,
     };
   }
 
@@ -120,17 +119,5 @@ export class Copilot {
   render({ ended }) {
     document.getElementById('copilot-status').textContent = this.message;
     this.strength.disabled = this.game.turn() === 'b' && !ended && !this.failed;
-    const rates = this.rates;
-    const [white, , black] = rates ?? [0, 0, 0];
-    const balance = document.getElementById('copilot-balance');
-    balance.textContent = !rates ? (this.#task ? '評估中…' : '暫無評估')
-      : ended ? '最終結果' : Math.abs(white - black) < 20 ? '局勢接近' : white > black ? '白方有利' : '黑方有利';
-    const bar = document.getElementById('copilot-rate-bar');
-    const values = document.getElementById('copilot-rate-values');
-    values.hidden = !rates;
-    for (let i = 0; i < bar.children.length; i++) {
-      bar.children[i].style.flexGrow = rates?.[i] ?? 0;
-      values.children[i].querySelector('strong').textContent = rates ? percentage.format(rates[i] / 1000) : '';
-    }
   }
 }

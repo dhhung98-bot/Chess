@@ -4,6 +4,7 @@ import { StockfishEngine } from './stockfish-engine.mjs';
 
 const hintSearch = { skill: 20, ms: 380 };
 const analysisSearch = { skill: 20, ms: 140 };
+const percent = new Intl.NumberFormat('zh-Hant', { style: 'percent', maximumFractionDigits: 1 });
 const names = { k: '王', q: '后', r: '車', b: '象', n: '馬', p: '兵' };
 
 export const moveCode = move => move.from + move.to + (move.promotion ?? '');
@@ -41,6 +42,9 @@ export class GameAssistant {
   #queue = Promise.resolve();
   #accountVersion = 0;
   #positionKey = '';
+  #evaluationEngine;
+  #evaluationRunning;
+  #nextEvaluation;
 
   constructor(api, token) {
     this.api = api;
@@ -53,6 +57,10 @@ export class GameAssistant {
     this.coachText = el('coach-explanation');
     this.coachQuota = el('coach-quota');
     this.toggle = el('coach-toggle');
+    this.coaching = el('assistant-coaching');
+    this.balance = el('assistant-balance');
+    this.bar = el('assistant-rate-bar');
+    this.values = el('assistant-rate-values');
     this.hintButton.addEventListener('click', () => this.hint());
     this.toggle.addEventListener('change', () => {
       this.coachText.textContent = this.toggle.checked ? '走完下一步後會顯示中文講解。' : '自動講解已暫停。';
@@ -60,8 +68,9 @@ export class GameAssistant {
   }
 
   update(mode, view) {
-    const positionKey = view ? `${mode}:${view.game.fen()}` : '';
-    if (positionKey !== this.#positionKey) {
+    const positionKey = view ? `${mode}:${view.game.fen()}:${view.ended}:${!!view.overlay}` : '';
+    const positionChanged = positionKey !== this.#positionKey;
+    if (positionChanged) {
       this.#positionKey = positionKey;
       this.#hintEngine?.dispose();
       this.#hintEngine = null;
@@ -71,10 +80,58 @@ export class GameAssistant {
     if (this.mode !== mode) this.coachText.textContent = '';
     this.mode = mode;
     this.view = view;
-    this.panel.hidden = !view || mode === 'history';
-    this.toggle.parentElement.hidden = mode === 'history';
-    this.coachQuota.hidden = mode === 'history';
+    this.panel.hidden = !view;
+    this.coaching.hidden = mode === 'history';
     this.hintButton.disabled = !(view?.playable || view?.analysisAllowed) || !!this.#hintEngine;
+
+    if (!view || view.overlay || mode === 'copilot') {
+      this.#nextEvaluation = null;
+      this.#evaluationEngine?.dispose();
+      this.#evaluationEngine = null;
+      this.#showRates(view?.rates, view?.ended, mode === 'copilot' && !view?.ended);
+    } else if (positionChanged) {
+      const { game, ended } = view;
+      if (game.isGameOver()) {
+        const rates = !game.isCheckmate() ? [0, 1000, 0] : game.turn() === 'b' ? [1000, 0, 0] : [0, 0, 1000];
+        this.#nextEvaluation = null;
+        this.#showRates(rates, true);
+      } else {
+        this.#nextEvaluation = { positionKey, game: new Chess(game.fen()), ended };
+        this.#showRates(null, ended, true);
+        this.#evaluate();
+      }
+    }
+  }
+
+  #showRates(rates, ended, pending = false) {
+    const [white, , black] = rates ?? [0, 0, 0];
+    this.balance.textContent = !rates ? (pending ? '評估中…' : '暫無評估')
+      : ended ? '最終局面' : Math.abs(white - black) < 20 ? '局勢接近' : white > black ? '白方有利' : '黑方有利';
+    this.values.hidden = !rates;
+    for (let i = 0; i < this.bar.children.length; i++) {
+      this.bar.children[i].style.flexGrow = rates?.[i] ?? 0;
+      this.values.children[i].querySelector('strong').textContent = rates ? percent.format(rates[i] / 1000) : '';
+    }
+  }
+
+  async #evaluate() {
+    if (this.#evaluationRunning) return;
+    this.#evaluationRunning = true;
+    try {
+      while (this.#nextEvaluation) {
+        const { positionKey, game, ended } = this.#nextEvaluation;
+        this.#nextEvaluation = null;
+        try {
+          const engine = this.#evaluationEngine ??= new StockfishEngine();
+          const { rates } = await engine.search(game, analysisSearch);
+          if (positionKey === this.#positionKey) this.#showRates(rates, ended);
+        } catch {
+          this.#evaluationEngine?.dispose();
+          this.#evaluationEngine = null;
+          if (positionKey === this.#positionKey) this.#showRates(null, ended);
+        }
+      }
+    } finally { this.#evaluationRunning = false; }
   }
 
   async accountChanged() {

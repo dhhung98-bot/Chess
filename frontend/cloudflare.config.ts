@@ -1,6 +1,6 @@
 import { defineConfig } from 'cf/config';
 
-const customDomain = process.env.CHESS_CUSTOM_DOMAIN ?? 'chess.gb10vip.com';
+const customDomain = process.env.CHESS_CUSTOM_DOMAIN ?? 'gb10vip.com';
 
 export default defineConfig({
   worker: {
@@ -8,6 +8,6 @@ export default defineConfig({
     compatibilityDate: '2026-11-28',
     workersDev: true,
     previewUrls: false,
-    domains: customDomain ? [customDomain] : [],
+    domains: customDomain ? [...new Set([customDomain, 'chess.gb10vip.com'])] : [],
   },
 });

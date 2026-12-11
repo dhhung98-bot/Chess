@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#13231f">
   <title>王車棋室</title>
-  <link rel="canonical" href="https://chess.gb10vip.com/">
+  <link rel="canonical" href="https://gb10vip.com/">
   <link rel="icon" href="favicon.ico" sizes="16x16 32x32">
   <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
   <link rel="stylesheet" href="style.css">
@@ -76,13 +76,6 @@
         <section class="control-card" data-panel="copilot" hidden>
           <h2>與 Stockfish 對弈</h2>
           <p id="copilot-status" class="status-text game-status" role="status"></p>
-          <div class="copilot-evaluation" aria-label="Stockfish 勝率估計">
-            <div class="copilot-evaluation-heading"><h3>勝率估計</h3><span id="copilot-balance">評估中…</span></div>
-            <div id="copilot-rate-bar" class="copilot-rate-bar" aria-hidden="true"><span></span><span></span><span></span></div>
-            <div id="copilot-rate-values" class="copilot-rate-values" hidden>
-              <span>白勝 <strong></strong></span><span>和棋 <strong></strong></span><span>黑勝 <strong></strong></span>
-            </div>
-          </div>
           <div class="field-group">
             <label for="copilot-strength">電腦強度</label>
             <select id="copilot-strength" class="copilot-strength">
@@ -158,13 +151,23 @@
         </section>
 
         <section id="assistant-panel" class="control-card" hidden>
-          <h2>AI 教練</h2>
-          <p id="coach-quota" class="status-text"></p>
-          <label class="check-control" for="coach-toggle">
-            <input id="coach-toggle" type="checkbox" checked disabled>
-            自動講解我的每一步
-          </label>
-          <p id="coach-explanation" class="coach-explanation" role="status"></p>
+          <h2>棋局助手</h2>
+          <div class="assistant-evaluation" aria-label="Stockfish 勝率估計">
+            <div class="assistant-evaluation-heading"><h3>勝率估計</h3><span id="assistant-balance">評估中…</span></div>
+            <div id="assistant-rate-bar" class="assistant-rate-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div id="assistant-rate-values" class="assistant-rate-values" hidden>
+              <span>白勝 <strong></strong></span><span>和棋 <strong></strong></span><span>黑勝 <strong></strong></span>
+            </div>
+          </div>
+          <div id="assistant-coaching" class="assistant-coaching">
+            <h3>AI 教練</h3>
+            <p id="coach-quota" class="status-text"></p>
+            <label class="check-control" for="coach-toggle">
+              <input id="coach-toggle" type="checkbox" checked disabled>
+              自動講解我的每一步
+            </label>
+            <p id="coach-explanation" class="coach-explanation" role="status"></p>
+          </div>
           <p class="support-text"><a href="stockfish/source.txt">Stockfish 原始碼與授權</a></p>
         </section>
       </aside>

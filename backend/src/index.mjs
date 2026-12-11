@@ -46,7 +46,7 @@ async function route(request, env, ctx, url) {
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin');
-    const allowed = origin && (origin === env.FRONTEND_ORIGIN || origin === env.CUSTOM_FRONTEND_ORIGIN);
+    const allowed = origin && [env.FRONTEND_ORIGIN, env.CUSTOM_FRONTEND_ORIGIN, env.PREVIOUS_FRONTEND_ORIGIN].includes(origin);
     const headers = new Headers({
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',

@@ -245,7 +245,7 @@ h1 {
 .support-text { margin-top: 16px; color: var(--muted); font-size: 14px; line-height: 1.48; }
 .support-text a { text-underline-offset: 3px; }
 .support-text a:hover { color: var(--accent-strong); }
-.room-card, .copilot-evaluation, .replay-analysis {
+.room-card, .assistant-evaluation, .replay-analysis {
   padding: 13px 14px;
   margin-top: 16px;
   border: 1px solid #445d50;
@@ -271,15 +271,15 @@ input, select {
 input::placeholder { color: #9dad9e; }
 .input-row button { flex-shrink: 0; }
 #room-code { text-transform: uppercase; }
-.copilot-evaluation-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; }
-.copilot-evaluation-heading h3 { font-size: 15px; }
-#copilot-balance { color: var(--accent-strong); font-size: 14px; font-weight: 700; }
-.copilot-rate-bar { display: flex; height: 14px; margin-top: 12px; border: 1px solid #768c79; border-radius: 5px; background: #748b7e; overflow: hidden; }
-.copilot-rate-bar span { flex-basis: 0; }
-.copilot-rate-bar span:nth-child(1) { background: #f6e5bc; }
-.copilot-rate-bar span:nth-child(2) { background: #819b88; }
-.copilot-rate-bar span:nth-child(3) { background: #121c18; }
-.copilot-rate-values {
+.assistant-evaluation-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; }
+.assistant-evaluation-heading h3 { font-size: 15px; }
+#assistant-balance { color: var(--accent-strong); font-size: 14px; font-weight: 700; }
+.assistant-rate-bar { display: flex; height: 14px; margin-top: 12px; border: 1px solid #768c79; border-radius: 5px; background: #748b7e; overflow: hidden; }
+.assistant-rate-bar span { flex-basis: 0; }
+.assistant-rate-bar span:nth-child(1) { background: #f6e5bc; }
+.assistant-rate-bar span:nth-child(2) { background: #819b88; }
+.assistant-rate-bar span:nth-child(3) { background: #121c18; }
+.assistant-rate-values {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
@@ -288,10 +288,12 @@ input::placeholder { color: #9dad9e; }
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.copilot-rate-values span { display: grid; gap: 3px; }
-.copilot-rate-values span:nth-child(2) { text-align: center; }
-.copilot-rate-values span:nth-child(3) { text-align: right; }
-.copilot-rate-values strong { color: var(--ink); font-size: clamp(17px, 2vw, 21px); line-height: 1.2; }
+.assistant-rate-values span { display: grid; gap: 3px; }
+.assistant-rate-values span:nth-child(2) { text-align: center; }
+.assistant-rate-values span:nth-child(3) { text-align: right; }
+.assistant-rate-values strong { color: var(--ink); font-size: clamp(17px, 2vw, 21px); line-height: 1.2; }
+.assistant-coaching { margin-top: 16px; }
+.assistant-coaching h3 { color: #fff2d6; font-size: 17px; }
 .check-control { display: flex; align-items: center; gap: 8px; margin-top: 14px; min-height: 30px; }
 .check-control input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--accent); }
 .coach-explanation { color: #e7eddf; font-size: 14px; line-height: 1.65; }

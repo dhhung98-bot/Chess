@@ -310,7 +310,8 @@ async function sendRoomAction(action, body = {}) {
 
 async function shareRoom() {
   if (!room.state) return;
-  const url = new URL(location.pathname, location.origin);
+  const canonical = document.querySelector('link[rel="canonical"]').href;
+  const url = new URL(location.pathname, location.protocol === 'https:' ? canonical : location.origin);
   url.searchParams.set('room', room.state.code);
   url.hash = 'online';
   try {
