@@ -34,7 +34,7 @@ const board = new Board(el('board'), chooseSquare);
 const copilot = new Copilot(render);
 const tokenForAccount = () => stored('account')?.token;
 const assistant = new GameAssistant(api, tokenForAccount);
-const library = new GameHistory(api, tokenForAccount, render);
+const library = new GameHistory(api, tokenForAccount, () => { selected = null; render(); });
 const localGameIds = new WeakMap();
 let tableRequest;
 let mode;
@@ -129,9 +129,9 @@ function render() {
 }
 
 async function chooseSquare(square) {
-  if (mode === 'leaderboard' || mode === 'history') return;
-  const { game, color, playable } = currentBoard();
-  if (!playable) return;
+  const view = currentBoard();
+  if (!view?.playable) return;
+  const { game, color } = view;
   const piece = game.get(square);
   if (!selected || piece?.color === color) {
     selected = square === selected || piece?.color !== color ? null : square;
@@ -149,6 +149,7 @@ async function chooseSquare(square) {
   if (!move || mode !== activeMode || currentBoard().game !== game || !currentBoard().playable) return;
   selected = null;
   const payload = { from: move.from, to: move.to, promotion: move.promotion };
+  if (mode === 'history') { await library.practice.tryMove(move); return; }
   let accepted = true;
   if (mode === 'coach') await coachMove(payload);
   if (mode === 'copilot') await copilot.play(payload);

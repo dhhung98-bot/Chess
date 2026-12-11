@@ -26,7 +26,7 @@ export function moveAccuracy(before, after) {
   return Math.round((1 - Math.max(0, before.expected - after.expected)) * 100);
 }
 
-function describe(move, after) {
+export function describeMove(move, after) {
   if (after.isCheckmate()) return `${move.san} 直接將死，對手的王已無法脫身。`;
   if (after.isStalemate()) return `${move.san} 造成逼和，對方沒有合法棋步，王卻沒有被將軍。`;
   if (move.promotion) return `你把兵推到 ${move.to}，升變為${names[move.promotion]}。`;
@@ -68,7 +68,7 @@ export class GameAssistant {
   }
 
   update(mode, view) {
-    const positionKey = view ? `${mode}:${view.game.fen()}:${view.ended}:${!!view.overlay}` : '';
+    const positionKey = view ? `${mode}:${view.game.fen()}:${view.ended}:${!!view.overlay}:${!!view.practice}` : '';
     const positionChanged = positionKey !== this.#positionKey;
     if (positionChanged) {
       this.#positionKey = positionKey;
@@ -80,9 +80,18 @@ export class GameAssistant {
     if (this.mode !== mode) this.coachText.textContent = '';
     this.mode = mode;
     this.view = view;
-    this.panel.hidden = !view;
+    this.panel.hidden = !view || !!view.practice;
+    this.hintButton.hidden = !!view?.practice;
     this.coaching.hidden = mode === 'history';
     this.hintButton.disabled = !(view?.playable || view?.analysisAllowed) || !!this.#hintEngine;
+
+    if (view?.practice) {
+      this.#nextEvaluation = null;
+      this.#evaluationEngine?.dispose();
+      this.#evaluationEngine = null;
+      drawArrow(this.canvas, view.recommendation, view.color);
+      return;
+    }
 
     if (!view || view.overlay || mode === 'copilot') {
       this.#nextEvaluation = null;
@@ -213,7 +222,7 @@ export class GameAssistant {
       const alternative = before.move && moveCode(before.move) !== moveCode(actual)
         ? `Stockfish 較推薦 ${before.move.san}。` : '這步是 Stockfish 的首選。';
       const response = after.move ? `對方可以考慮回應 ${after.move.san}。` : '';
-      this.coachText.textContent = `${describe(actual, game)}${alternative}${response} 這步的估計準確度為 ${moveAccuracy(before, after)}%。`;
+      this.coachText.textContent = `${describeMove(actual, game)}${alternative}${response} 這步的估計準確度為 ${moveAccuracy(before, after)}%。`;
     } catch (error) {
       if (!active()) return;
       if (error.status === 429) this.#showQuota({ remaining: 0, limit: 30 });

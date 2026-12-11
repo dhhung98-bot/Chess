@@ -129,24 +129,43 @@
         </section>
 
         <section class="control-card" data-panel="history" hidden>
-          <h2>復盤</h2>
-          <p id="history-summary" class="status-text"></p>
-          <div class="field-group">
-            <label for="history-ply" id="history-position">起始局面</label>
-            <input id="history-ply" type="range" min="0" value="0">
-            <div class="replay-controls">
-              <button id="history-prev" class="button secondary" type="button">上一步</button>
-              <button id="history-next" class="button secondary" type="button">下一步</button>
+          <div id="history-replay">
+            <h2>復盤</h2>
+            <p id="history-summary" class="status-text"></p>
+            <div class="field-group">
+              <label for="history-ply" id="history-position">起始局面</label>
+              <input id="history-ply" type="range" min="0" value="0">
+              <div class="replay-controls">
+                <button id="history-prev" class="button secondary" type="button">上一步</button>
+                <button id="history-next" class="button secondary" type="button">下一步</button>
+              </div>
+            </div>
+            <div class="replay-analysis">
+              <strong id="history-accuracy"></strong>
+              <p id="history-move-score"></p>
+              <p id="history-analysis-status" class="support-text" role="status"></p>
+            </div>
+            <div class="actions">
+              <button id="history-practice" class="button primary" type="button">復習錯著</button>
+              <button id="history-analyze" class="button secondary" type="button">分析準確度</button>
+              <button id="history-back" class="button secondary" type="button">回棋譜列表</button>
             </div>
           </div>
-          <div class="replay-analysis">
-            <strong id="history-accuracy"></strong>
-            <p id="history-move-score"></p>
-            <p id="history-analysis-status" class="support-text" role="status"></p>
-          </div>
-          <div class="actions">
-            <button id="history-analyze" class="button primary" type="button">分析準確度</button>
-            <button id="history-back" class="button secondary" type="button">回棋譜列表</button>
+          <div id="history-mistakes" hidden>
+            <h2 id="mistake-heading" tabindex="-1">復習錯著</h2>
+            <p id="mistake-progress" class="mistake-progress"></p>
+            <p id="mistake-status" class="status-text" role="status"></p>
+            <div id="mistake-feedback" class="replay-analysis mistake-feedback" hidden>
+              <strong id="mistake-answer"></strong>
+              <p id="mistake-attempt"></p>
+              <p id="mistake-explanation"></p>
+            </div>
+            <div class="actions">
+              <button id="mistake-reveal" class="button secondary" type="button">看解答</button>
+              <button id="mistake-next" class="button primary" type="button" hidden>下一題</button>
+              <button id="mistake-retry" class="button secondary" type="button" hidden>再試一次</button>
+              <button id="mistake-back" class="button quiet" type="button">回到復盤</button>
+            </div>
           </div>
         </section>
 

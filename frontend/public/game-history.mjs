@@ -1,6 +1,7 @@
 import { Chess } from './chess.mjs';
 import { evaluatePosition, moveAccuracy } from './assistant.mjs';
 import { StockfishEngine } from './stockfish-engine.mjs';
+import { MistakePractice } from './mistake-practice.mjs';
 
 const modes = { coach: 'AI 練習', copilot: 'AI 副駕駛', online: '線上對戰', speed: '3 分鐘速通' };
 const results = { playing: '未結束', w: '白方勝', b: '黑方勝', draw: '和棋', ended: '已結束' };
@@ -19,17 +20,27 @@ export class GameHistory {
   #retry;
   #request = 0;
   #engine;
+  #practiceRequest;
 
   constructor(api, token, onChange) {
     this.api = api;
     this.token = token;
     this.onChange = onChange;
+    this.practice = new MistakePractice(onChange);
     el('history-more').addEventListener('click', () => this.list(false));
     el('history-back').addEventListener('click', () => this.open());
     el('history-prev').addEventListener('click', () => this.jump(this.ply - 1));
     el('history-next').addEventListener('click', () => this.jump(this.ply + 1));
     el('history-ply').addEventListener('input', event => this.jump(Number(event.target.value)));
     el('history-analyze').addEventListener('click', () => this.analyze());
+    el('history-practice').addEventListener('click', () => this.startPractice());
+    el('mistake-reveal').addEventListener('click', () => this.practice.tryMove());
+    el('mistake-retry').addEventListener('click', () => this.practice.select(this.practice.index));
+    el('mistake-next').addEventListener('click', () => {
+      if (this.practice.index + 1 === this.practice.mistakes.length) this.endPractice();
+      else this.practice.select(this.practice.index + 1);
+    });
+    el('mistake-back').addEventListener('click', () => this.endPractice());
     window.addEventListener('online', () => this.flush());
   }
 
@@ -79,6 +90,8 @@ export class GameHistory {
     this.#request++;
     this.#engine?.dispose();
     this.#engine = null;
+    this.#practiceRequest = null;
+    this.practice.close();
     this.review = null;
   }
 
@@ -158,8 +171,33 @@ export class GameHistory {
     this.onChange();
   }
 
+  async startPractice() {
+    const record = this.review;
+    if (!record || this.#engine || this.#practiceRequest) return;
+    const task = {};
+    this.#practiceRequest = task;
+    try {
+      if (!record.scores.size) await this.analyze();
+      if (this.#practiceRequest !== task || this.review !== record || !record.scores.size) return;
+      if (!this.practice.start(record)) this.message = '這盤的分析沒有找出需要復習的失分棋步。';
+    } finally {
+      if (this.#practiceRequest === task) {
+        this.#practiceRequest = null;
+        this.onChange();
+        if (this.practice.review) el('mistake-heading').focus({ preventScroll: true });
+      }
+    }
+  }
+
+  endPractice() {
+    this.practice.close();
+    this.onChange();
+    el('history-practice').focus();
+  }
+
   view() {
     if (!this.review) return null;
+    if (this.practice.review) return this.practice.view();
     const frame = this.review.frames[this.ply];
     const game = new Chess(frame.fen);
     return { game, color: this.review.color, lastMove: frame.move, context: '棋譜復盤', seated: true,
@@ -167,6 +205,10 @@ export class GameHistory {
   }
 
   render() {
+    const practicing = !!this.practice.review;
+    el('history-replay').hidden = practicing;
+    el('history-mistakes').hidden = !practicing;
+    if (practicing) { this.practice.render(); return; }
     const { mode, result, moves, scores, frames } = this.review;
     const move = frames[this.ply].move;
     el('history-summary').textContent = `${modes[mode]} · ${results[result]}`;
@@ -182,7 +224,9 @@ export class GameHistory {
       ? `平均準確度 ${Math.round(accuracy.reduce((sum, score) => sum + score, 0) / accuracy.length)}%` : '尚未分析';
     el('history-move-score').textContent = scores.has(this.ply) ? `這步準確度 ${scores.get(this.ply)}%` : '';
     el('history-analysis-status').textContent = this.message;
-    el('history-analyze').disabled = !!this.#engine || !frames.some(frame => frame.move?.color === this.review.color);
+    const hasOwnMoves = frames.some(frame => frame.move?.color === this.review.color);
+    el('history-analyze').disabled = !!this.#engine || !hasOwnMoves;
+    el('history-practice').disabled = !!this.#engine || !!this.#practiceRequest || !hasOwnMoves;
   }
 
   async analyze() {
