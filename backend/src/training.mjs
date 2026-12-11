@@ -5,9 +5,11 @@ import { HttpError, badInput, notFound, readJson } from './http.mjs';
 const dailyLimit = 30;
 const pageSize = 24;
 const maxPlies = 1600;
+const maxPgnBytes = 65_536;
 const modes = new Set(['coach', 'copilot', 'online', 'speed']);
 const results = new Set(['playing', 'w', 'b', 'draw', 'ended']);
 const uciMove = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+const pgnId = /^pgn-[a-f0-9]{64}$/;
 
 export async function coachUsage(db, request, now, consume) {
   const { account_key: accountKey } = await authorizedAccount(db, request, now);
@@ -27,7 +29,7 @@ export async function listGames(db, request, now, url) {
   const { account_key: accountKey } = await authorizedAccount(db, request, now);
   const offset = Number(url.searchParams.get('offset') || 0);
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) throw badInput('棋譜頁碼不正確。');
-  const { results } = await db.prepare(`SELECT id, mode, color, plies, result, updated_at AS updatedAt
+  const { results } = await db.prepare(`SELECT id, mode, color, plies, result, title, updated_at AS updatedAt
     FROM saved_games WHERE account_key = ? ORDER BY updated_at DESC, id LIMIT ? OFFSET ?`)
     .bind(accountKey, pageSize + 1, offset).all();
   return { games: results.slice(0, pageSize), next: results.length > pageSize ? offset + pageSize : null };
@@ -35,7 +37,7 @@ export async function listGames(db, request, now, url) {
 
 export async function getGame(db, request, now, id) {
   const { account_key: accountKey } = await authorizedAccount(db, request, now);
-  const game = await db.prepare(`SELECT id, mode, color, initial_fen AS initialFen, moves, result, revision, analysis
+  const game = await db.prepare(`SELECT id, mode, color, initial_fen AS initialFen, moves, result, revision, analysis, pgn, title
     FROM saved_games WHERE account_key = ? AND id = ?`).bind(accountKey, id).first();
   if (!game) throw notFound();
   return { ...game, moves: JSON.parse(game.moves), analysis: game.analysis ? JSON.parse(game.analysis) : null };
@@ -43,19 +45,26 @@ export async function getGame(db, request, now, id) {
 
 export async function saveGame(db, request, now, id) {
   const { account_key: accountKey } = await authorizedAccount(db, request, now);
-  const { mode, color, initialFen, moves, result } = await readJson(request, 16_384);
-  if (!modes.has(mode) || !['w', 'b'].includes(color) || !results.has(result)
+  const imported = pgnId.test(id);
+  const { mode, color, initialFen, moves, result, pgn, title } =
+    await readJson(request, imported ? 2 * maxPgnBytes + 16_384 : 16_384);
+  if ((imported ? mode !== 'pgn' : !modes.has(mode)) || !['w', 'b'].includes(color) || !results.has(result)
       || typeof initialFen !== 'string' || initialFen.length > 150 || !validateFen(initialFen).ok
       || !Array.isArray(moves) || moves.length > maxPlies
       || moves.some(move => typeof move !== 'string' || !uciMove.test(move))) throw badInput('棋譜格式不正確。');
+  if (imported && (!moves.length || typeof title !== 'string' || title.length > 160
+      || typeof pgn !== 'string' || !pgn.trim() || new TextEncoder().encode(pgn).length > maxPgnBytes)) {
+    throw badInput('PGN 格式不正確或大小超過 64 KB。');
+  }
   const revision = moves.length * 2 + Number(result !== 'playing');
-  await db.prepare(`INSERT INTO saved_games (account_key, id, mode, color, initial_fen, moves, plies, result, revision, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  await db.prepare(`INSERT INTO saved_games (account_key, id, mode, color, initial_fen, moves, plies, result, revision, updated_at, pgn, title)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(account_key, id) DO UPDATE SET moves = excluded.moves, plies = excluded.plies,
       result = excluded.result, revision = excluded.revision, updated_at = excluded.updated_at, analysis = NULL
     WHERE excluded.revision > saved_games.revision AND saved_games.mode = excluded.mode
       AND saved_games.color = excluded.color AND saved_games.initial_fen = excluded.initial_fen`)
-    .bind(accountKey, id, mode, color, initialFen, JSON.stringify(moves), moves.length, result, revision, now).run();
+    .bind(accountKey, id, mode, color, initialFen, JSON.stringify(moves), moves.length, result, revision, now,
+      imported ? pgn : null, imported ? title : null).run();
   return { status: 'ok' };
 }
 

@@ -146,7 +146,7 @@
 
         <section class="control-card" data-panel="history" hidden>
           <div id="history-replay">
-            <h2>復盤</h2>
+            <h2 id="history-replay-heading" tabindex="-1">復盤</h2>
             <p id="history-summary" class="status-text"></p>
             <div class="field-group">
               <label for="history-ply" id="history-position">起始局面</label>
@@ -164,6 +164,7 @@
             <div class="actions">
               <button id="history-practice" class="button primary" type="button">復習錯著</button>
               <button id="history-analyze" class="button secondary" type="button">分析準確度</button>
+              <button id="history-export" class="button secondary" type="button">下載 PGN</button>
               <button id="history-back" class="button secondary" type="button">回棋譜列表</button>
             </div>
           </div>
@@ -219,12 +220,36 @@
     </section>
 
     <section id="history-list-panel" class="ranking" aria-label="我的棋譜" hidden>
+      <button id="history-import" class="button primary" type="button">匯入 PGN</button>
       <p id="history-status" class="status-text" role="status"></p>
       <button id="history-login" class="button primary ranking-cta" type="button" hidden>登入查看棋譜</button>
       <ul id="history-rows" class="history-rows" hidden></ul>
       <button id="history-more" class="button secondary ranking-cta" type="button" hidden>載入更多</button>
     </section>
   </main>
+
+  <dialog id="pgn-dialog" aria-labelledby="pgn-title">
+    <form id="pgn-form" method="dialog">
+      <h2 id="pgn-title">匯入 PGN</h2>
+      <p class="support-text">一次匯入一盤棋。登入後匯入的棋譜會存到你的帳號。</p>
+      <div class="field-group">
+        <label for="pgn-file">選擇 PGN 檔案</label>
+        <input id="pgn-file" type="file" accept=".pgn,.txt,text/plain,application/x-chess-pgn">
+        <label for="pgn-text">或貼上 PGN</label>
+        <textarea id="pgn-text" rows="6" spellcheck="false" placeholder="1. e4 e5 2. Nf3 Nc6 *"></textarea>
+        <label for="pgn-color">分析哪一方</label>
+        <select id="pgn-color">
+          <option value="w">白方</option>
+          <option value="b">黑方</option>
+        </select>
+      </div>
+      <p id="pgn-feedback" class="status-text" role="status"></p>
+      <div class="actions">
+        <button id="pgn-submit" class="button primary" type="submit">匯入並復盤</button>
+        <button id="pgn-close" class="button quiet" type="button">取消</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="account-dialog" aria-labelledby="account-title">
     <form id="account-form" method="dialog">

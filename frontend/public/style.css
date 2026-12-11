@@ -24,7 +24,7 @@ body {
   background: radial-gradient(ellipse at 25% 0%, #294337 0%, transparent 58%), var(--paper);
 }
 a { color: inherit; }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button:not(:disabled) { cursor: pointer; }
 button:disabled { opacity: .55; }
 :focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 3px; }
@@ -259,7 +259,7 @@ h1 {
 .join-form { display: grid; gap: 7px; margin-top: 8px; }
 label { font-size: 14px; font-weight: 710; }
 .input-row { display: flex; gap: 8px; }
-input, select {
+input, select, textarea {
   width: 100%;
   min-width: 0;
   min-height: 44px;
@@ -302,7 +302,12 @@ input::placeholder { color: #9dad9e; }
 .history-rows { display: grid; gap: 8px; padding: 0; margin: 13px 0 0; list-style: none; }
 .history-rows li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; }
 .history-rows li p { margin-top: 4px; color: var(--muted); font-size: 14px; }
+.history-rows li strong { overflow-wrap: anywhere; }
 .history-rows li button { flex: none; }
+#history-summary { unicode-bidi: plaintext; }
+#pgn-dialog { width: min(460px, calc(100% - 28px)); }
+#pgn-file, #pgn-text { padding: 10px 11px; }
+#pgn-text { resize: vertical; font-family: ui-monospace, monospace; font-size: 14px; }
 .replay-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #history-ply { min-height: 33px; padding: 0; accent-color: var(--accent); }
 .replay-analysis { display: grid; gap: 6px; color: var(--muted); font-size: 14px; }

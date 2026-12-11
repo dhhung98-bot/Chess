@@ -2,8 +2,9 @@ import { Chess } from './chess.mjs';
 import { evaluatePosition, moveAccuracy } from './assistant.mjs';
 import { StockfishEngine } from './stockfish-engine.mjs';
 import { MistakePractice } from './mistake-practice.mjs';
+import { exportPgn, maxPgnBytes, parsePgn, replayMove } from './pgn.mjs';
 
-const modes = { coach: 'AI 練習', copilot: 'AI 副駕駛', online: '線上對戰', speed: '3 分鐘速通' };
+const modes = { coach: 'AI 練習', copilot: 'AI 副駕駛', online: '線上對戰', speed: '3 分鐘速通', pgn: '匯入棋譜' };
 const results = { playing: '未結束', w: '白方勝', b: '黑方勝', draw: '和棋', ended: '已結束' };
 const date = new Intl.DateTimeFormat('zh-Hant', { dateStyle: 'short', timeStyle: 'short' });
 const el = id => document.getElementById(id);
@@ -33,6 +34,8 @@ export class GameHistory {
     el('history-next').addEventListener('click', () => this.jump(this.ply + 1));
     el('history-ply').addEventListener('input', event => this.jump(Number(event.target.value)));
     el('history-analyze').addEventListener('click', () => this.analyze());
+    el('history-export').addEventListener('click', () => this.downloadPgn());
+    this.#setupImport();
     el('history-practice').addEventListener('click', () => this.startPractice());
     el('mistake-reveal').addEventListener('click', () => this.practice.tryMove());
     el('mistake-retry').addEventListener('click', () => this.practice.select(this.practice.index));
@@ -88,11 +91,101 @@ export class GameHistory {
 
   close() {
     this.#request++;
+    const dialog = el('pgn-dialog');
+    if (dialog.open) dialog.close();
     this.#engine?.dispose();
     this.#engine = null;
     this.#practiceRequest = null;
     this.practice.close();
     this.review = null;
+  }
+
+  #setupImport() {
+    const dialog = el('pgn-dialog');
+    const form = el('pgn-form');
+    const fileInput = el('pgn-file');
+    const text = el('pgn-text');
+    const feedback = el('pgn-feedback');
+    el('history-import').addEventListener('click', () => {
+      form.reset();
+      feedback.textContent = '';
+      dialog.showModal();
+    });
+    el('pgn-close').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', event => {
+      if (el('pgn-submit').disabled) event.preventDefault();
+    });
+    fileInput.addEventListener('change', async () => {
+      const [file] = fileInput.files;
+      if (!file) return;
+      if (file.size > maxPgnBytes) {
+        feedback.textContent = 'PGN 檔案大小上限為 64 KB。';
+        fileInput.value = '';
+        return;
+      }
+      try {
+        const contents = await file.text();
+        if (dialog.open && fileInput.files[0] === file) {
+          text.value = contents;
+          feedback.textContent = '';
+        }
+      } catch {
+        if (dialog.open) feedback.textContent = '無法讀取檔案。請再試一次，或直接貼上 PGN。';
+      }
+    });
+    text.addEventListener('input', () => { fileInput.value = ''; feedback.textContent = ''; });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!el('pgn-submit').disabled) this.importPgn();
+    });
+  }
+
+  async importPgn() {
+    const form = el('pgn-form');
+    const dialog = el('pgn-dialog');
+    const feedback = el('pgn-feedback');
+    const file = el('pgn-file').files[0];
+    const token = this.token();
+    const request = this.#request;
+    for (const control of form.elements) control.disabled = true;
+    feedback.textContent = '正在讀取棋譜…';
+    try {
+      const source = file ? await file.text() : el('pgn-text').value;
+      const color = el('pgn-color').value;
+      const body = { ...parsePgn(source), color };
+      let record = { ...body, id: 'import', temporary: true };
+      if (token) {
+        const bytes = new TextEncoder().encode(`${color}\n${source.replace(/\r\n?/g, '\n')}`);
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        const id = 'pgn-' + Array.from(hash, value => value.toString(16).padStart(2, '0')).join('');
+        if (this.#request !== request || token !== this.token()) return;
+        await this.api(`/history/${id}`, { method: 'PUT', body, token });
+        record = await this.api(`/history/${id}`, { token });
+      }
+      if (this.#request !== request || token !== this.token()) return;
+      this.#request++;
+      dialog.close();
+      this.#openReview(record);
+      el('history-replay-heading').focus({ preventScroll: true });
+    } catch (error) {
+      if (dialog.open) feedback.textContent = error.message;
+    } finally {
+      for (const control of form.elements) control.disabled = false;
+    }
+  }
+
+  downloadPgn() {
+    if (!this.review) return;
+    const { id, mode } = this.review;
+    const pgn = exportPgn(this.review, `王車棋室 - ${modes[mode]}`);
+    const url = URL.createObjectURL(new Blob([pgn], { type: 'application/x-chess-pgn;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `chess-${id.slice(0, 16)}.pgn`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
 
   async list(reset) {
@@ -120,7 +213,7 @@ export class GameHistory {
       if (request !== this.#request) return;
       rows.append(...games.map(game => this.#row(game)));
       rows.hidden = !rows.childElementCount;
-      status.textContent = rows.hidden ? '還沒有棋譜。登入後下一步棋，就會自動保存。' : '';
+      status.textContent = rows.hidden ? '還沒有棋譜。下棋時會自動保存，也可以匯入 PGN。' : '';
       this.next = next;
       more.hidden = next === null;
     } catch (error) {
@@ -132,7 +225,7 @@ export class GameHistory {
     const row = document.createElement('li');
     const details = document.createElement('div');
     const title = document.createElement('strong');
-    title.textContent = modes[game.mode];
+    title.textContent = game.title || modes[game.mode];
     const meta = document.createElement('p');
     meta.textContent = `${date.format(game.updatedAt)} · 執${game.color === 'w' ? '白' : '黑'} · ${game.plies} 步 · ${results[game.result]}`;
     details.append(title, meta);
@@ -151,18 +244,22 @@ export class GameHistory {
     try {
       const record = await this.api(`/history/${id}`, { token: this.token() });
       if (request !== this.#request) return;
-      const game = new Chess(record.initialFen);
-      const frames = [{ fen: game.fen(), move: null }];
-      for (const code of record.moves) {
-        const move = game.move({ from: code.slice(0, 2), to: code.slice(2, 4), promotion: code[4] });
-        frames.push({ fen: game.fen(), move });
-      }
-      this.review = { ...record, frames, scores: new Map(record.analysis ?? []) };
-      this.message = '';
-      this.jump(0);
+      this.#openReview(record);
     } catch (error) {
       if (request === this.#request) el('history-status').textContent = error.message;
     }
+  }
+
+  #openReview(record) {
+    const game = new Chess(record.initialFen);
+    const frames = [{ fen: game.fen(), move: null }];
+    for (const code of record.moves) {
+      const move = replayMove(game, code);
+      frames.push({ fen: game.fen(), move });
+    }
+    this.review = { ...record, frames, scores: new Map(record.analysis ?? []) };
+    this.message = '';
+    this.jump(0);
   }
 
   jump(index) {
@@ -209,9 +306,9 @@ export class GameHistory {
     el('history-replay').hidden = practicing;
     el('history-mistakes').hidden = !practicing;
     if (practicing) { this.practice.render(); return; }
-    const { mode, result, moves, scores, frames } = this.review;
+    const { mode, result, moves, scores, frames, title } = this.review;
     const move = frames[this.ply].move;
-    el('history-summary').textContent = `${modes[mode]} · ${results[result]}`;
+    el('history-summary').textContent = `${title || modes[mode]} · ${results[result]}`;
     el('history-prev').disabled = this.ply === 0;
     el('history-next').disabled = this.ply === moves.length;
     const slider = el('history-ply');
@@ -255,8 +352,10 @@ export class GameHistory {
       }
       gameRecord.scores = scores;
       this.message = '依 Stockfish 對你每一步的預期得分變化估算。';
-      await this.api(`/history/${gameRecord.id}/analysis`, { method: 'POST', token: this.token(),
-        body: { revision: gameRecord.revision, scores: [...scores] } });
+      if (!gameRecord.temporary) {
+        await this.api(`/history/${gameRecord.id}/analysis`, { method: 'POST', token: this.token(),
+          body: { revision: gameRecord.revision, scores: [...scores] } });
+      }
     } catch (error) {
       if (!engine || engine === this.#engine) this.message = scores.size === total && total > 0
         ? '分析已完成，暫時無法保存結果。' : '暫時無法完成分析，請再試一次。';
