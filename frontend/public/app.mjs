@@ -7,6 +7,7 @@ import { setupAccount } from './account.mjs';
 import { Copilot } from './copilot.mjs';
 import { GameAssistant, moveCode } from './assistant.mjs';
 import { GameHistory, gameResult } from './game-history.mjs';
+import { DailyPuzzle } from './daily-puzzle.mjs';
 
 const el = id => document.getElementById(id);
 const setText = (id, text) => { el(id).textContent = text; };
@@ -15,6 +16,7 @@ const setDisabled = (id, disabled) => { el(id).disabled = disabled; };
 const labels = {
   coach: ['AI 練習', '用白王和白車將死黑王。需要幫忙時，請 AI 提示下一步。'],
   copilot: ['AI 副駕駛', '你執白，Stockfish 執黑。你可以調整強度，或請它建議下一步。'],
+  daily: ['每日棋題', '每天挑戰一道西洋棋戰術題，找出將死的走法。'],
   online: ['線上對戰', '邀請好友下完整的西洋棋，雙方在各自的裝置上走棋。'],
   speed: ['3 分鐘速通', '在時間結束前盡量多次將死黑王，分數會自動加入排行榜。'],
   leaderboard: ['排行榜', '依將死次數排名。同分時，以最後一次將死較快的玩家優先。'],
@@ -35,6 +37,7 @@ const copilot = new Copilot(render);
 const tokenForAccount = () => stored('account')?.token;
 const assistant = new GameAssistant(api, tokenForAccount);
 const library = new GameHistory(api, tokenForAccount, () => { selected = null; render(); });
+const daily = new DailyPuzzle(() => { selected = null; render(); });
 const localGameIds = new WeakMap();
 let tableRequest;
 let mode;
@@ -86,6 +89,7 @@ function currentBoard() {
   if (mode === 'leaderboard') return null;
   if (mode === 'history') return library.view();
   if (mode === 'copilot') return copilot.view();
+  if (mode === 'daily') return daily.view();
   if (mode === 'online') {
     const { state, game, busy } = room;
     const overlay = !state ? '建立或加入房間後開始' : !state.ready ? '等待好友加入' : '';
@@ -111,8 +115,8 @@ function render() {
   if (!view) return;
   board.render({ ...view, selected: view.playable ? selected : null });
   setText('board-side', view.seated ? `${view.color === 'w' ? '♔' : '♚'}　你執${turnName(view.color)}` : '♔　棋盤預覽');
-  setText('board-state', view.ended ? '棋局結束' : view.overlay ? '等待開始' : `${turnName(view.game.turn())}回合${view.game.isCheck() ? ' · 將軍' : ''}`);
-  el('board-state').dataset.turn = view.ended || view.overlay || view.game.turn() !== view.color ? 'waiting' : 'player';
+  setText('board-state', view.boardStatus || (view.ended ? '棋局結束' : view.overlay ? '等待開始' : `${turnName(view.game.turn())}回合${view.game.isCheck() ? ' · 將軍' : ''}`));
+  el('board-state').dataset.turn = view.boardStatus || view.ended || view.overlay || view.game.turn() !== view.color ? 'waiting' : 'player';
   setText('board-context', view.context);
   setText('board-last-move', view.lastMove ? `上一步 ${view.lastMove.san}` : '');
   setHidden('board-overlay', !view.overlay);
@@ -126,9 +130,11 @@ function render() {
   if (mode === 'online') renderRoom();
   if (mode === 'speed') renderRun();
   if (mode === 'history') library.render();
+  if (mode === 'daily') daily.render();
 }
 
 async function chooseSquare(square) {
+  if (mode === 'daily' && daily.refresh()) return;
   const view = currentBoard();
   if (!view?.playable) return;
   const { game, color } = view;
@@ -150,6 +156,7 @@ async function chooseSquare(square) {
   selected = null;
   const payload = { from: move.from, to: move.to, promotion: move.promotion };
   if (mode === 'history') { await library.practice.tryMove(move); return; }
+  if (mode === 'daily') { daily.play(move); return; }
   let accepted = true;
   if (mode === 'coach') await coachMove(payload);
   if (mode === 'copilot') await copilot.play(payload);
@@ -507,6 +514,7 @@ function showMode() {
   if (mode === next) return;
   if (mode === 'copilot') copilot.close();
   if (mode === 'history') library.close();
+  if (mode === 'daily') daily.close();
   mode = next;
   selected = null;
   if (el('promotion-dialog').open) el('promotion-dialog').close('cancel');
@@ -524,6 +532,7 @@ function showMode() {
   if (mode === 'speed' && run.session) restoreRun();
   if (mode === 'copilot') copilot.open();
   if (mode === 'history') library.open();
+  if (mode === 'daily') daily.open();
   schedulePoll();
   render();
   tick();
@@ -560,6 +569,7 @@ el('refresh-scores').addEventListener('click', () => loadLeaderboard(true));
 window.addEventListener('hashchange', showMode);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && mode === 'online') syncRoom();
+  if (!document.hidden && mode === 'daily') daily.refresh();
   schedulePoll();
   tick();
 });

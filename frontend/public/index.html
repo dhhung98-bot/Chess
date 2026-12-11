@@ -18,6 +18,7 @@
       <nav class="navigation" aria-label="遊戲模式">
         <a href="#coach" data-mode="coach">AI 練習</a>
         <a href="#copilot" data-mode="copilot">AI 副駕駛</a>
+        <a href="#daily" data-mode="daily">每日棋題</a>
         <a href="#online" data-mode="online">線上對戰</a>
         <a href="#speed" data-mode="speed">3 分鐘速通</a>
         <a href="#leaderboard" data-mode="leaderboard">排行榜</a>
@@ -84,6 +85,21 @@
               <option value="hard">困難</option>
             </select>
           </div>
+        </section>
+
+        <section class="control-card" data-panel="daily" hidden>
+          <h2 id="daily-goal"></h2>
+          <p class="daily-meta"><time id="daily-date"></time><span id="daily-streak"></span></p>
+          <p id="daily-status" class="status-text game-status" role="status"></p>
+          <div id="daily-solution" class="replay-analysis" hidden>
+            <strong id="daily-line"></strong>
+          </div>
+          <div class="actions">
+            <button id="daily-hint" class="button primary" type="button">提示</button>
+            <button id="daily-reveal" class="button secondary" type="button">看解答</button>
+            <button id="daily-retry" class="button secondary" type="button" hidden>再試一次</button>
+          </div>
+          <p class="support-text">每日於 UTC 午夜換題。解題紀錄保存在此瀏覽器。</p>
         </section>
 
         <section id="online-panel" class="control-card" data-panel="online" hidden>
