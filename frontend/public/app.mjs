@@ -8,6 +8,7 @@ import { Copilot } from './copilot.mjs';
 import { GameAssistant, moveCode } from './assistant.mjs';
 import { GameHistory, gameResult } from './game-history.mjs';
 import { DailyPuzzle } from './daily-puzzle.mjs';
+import { PlayerDashboard } from './player-dashboard.mjs';
 
 const el = id => document.getElementById(id);
 const setText = (id, text) => { el(id).textContent = text; };
@@ -21,8 +22,10 @@ const labels = {
   speed: ['3 分鐘速通', '在時間結束前盡量多次將死黑王，分數會自動加入排行榜。'],
   leaderboard: ['排行榜', '依將死次數排名。同分時，以最後一次將死較快的玩家優先。'],
   history: ['我的棋譜', '回看你的對局，逐步復盤並分析下棋準確度。'],
+  dashboard: ['玩家面板', '查看對局表現、復盤最近棋譜，追蹤每日棋題。'],
 };
 const roomCode = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/;
+const replayRoute = /^history\/([A-Za-z0-9_-]{8,96})$/;
 const turnName = color => color === 'w' ? '白方' : '黑方';
 const speedPreview = new Chess(krkFen(banks[1][0]));
 const onlinePreview = new Chess();
@@ -38,9 +41,14 @@ const tokenForAccount = () => stored('account')?.token;
 const assistant = new GameAssistant(api, tokenForAccount);
 const library = new GameHistory(api, tokenForAccount, () => { selected = null; render(); });
 const daily = new DailyPuzzle(() => { selected = null; render(); });
+const dashboard = new PlayerDashboard(async token => {
+  await library.flush();
+  return api('/dashboard', { token });
+}, tokenForAccount, () => daily.progress());
 const localGameIds = new WeakMap();
 let tableRequest;
 let mode;
+let replayId;
 let selected = null;
 let leaderboardRequest = 0;
 
@@ -86,7 +94,7 @@ function table() {
 }
 
 function currentBoard() {
-  if (mode === 'leaderboard') return null;
+  if (mode === 'leaderboard' || mode === 'dashboard') return null;
   if (mode === 'history') return library.view();
   if (mode === 'copilot') return copilot.view();
   if (mode === 'daily') return daily.view();
@@ -152,7 +160,8 @@ async function chooseSquare(square) {
   }
   const activeMode = mode;
   const move = moves.length === 1 ? moves[0] : await promotion(moves);
-  if (!move || mode !== activeMode || currentBoard().game !== game || !currentBoard().playable) return;
+  const current = currentBoard();
+  if (!move || mode !== activeMode || current?.game !== game || !current.playable) return;
   selected = null;
   const payload = { from: move.from, to: move.to, promotion: move.promotion };
   if (mode === 'history') { await library.practice.tryMove(move); return; }
@@ -510,12 +519,22 @@ async function loadLeaderboard(force = false) {
 
 function showMode() {
   const requested = location.hash.slice(1);
-  const next = Object.hasOwn(labels, requested) ? requested : invitation && roomCode.test(invitation) ? 'online' : 'coach';
-  if (mode === next) return;
+  const nextReplay = replayRoute.exec(requested)?.[1];
+  const next = nextReplay ? 'history' : Object.hasOwn(labels, requested) ? requested
+    : invitation && roomCode.test(invitation) ? 'online' : 'coach';
+  if (mode === next) {
+    if (mode === 'history' && nextReplay !== replayId) {
+      replayId = nextReplay;
+      library.open(replayId);
+    }
+    return;
+  }
   if (mode === 'copilot') copilot.close();
   if (mode === 'history') library.close();
   if (mode === 'daily') daily.close();
+  if (mode === 'dashboard') dashboard.close();
   mode = next;
+  replayId = nextReplay;
   selected = null;
   if (el('promotion-dialog').open) el('promotion-dialog').close('cancel');
   for (const link of document.querySelectorAll('[data-mode]')) {
@@ -527,12 +546,14 @@ function showMode() {
   setText('page-title', labels[mode][0]);
   setText('page-description', labels[mode][1]);
   setHidden('leaderboard-panel', mode !== 'leaderboard');
+  setHidden('dashboard-panel', mode !== 'dashboard');
   if (mode === 'leaderboard') loadLeaderboard();
   if (mode === 'online') syncRoom();
   if (mode === 'speed' && run.session) restoreRun();
   if (mode === 'copilot') copilot.open();
-  if (mode === 'history') library.open();
+  if (mode === 'history') library.open(replayId);
   if (mode === 'daily') daily.open();
+  if (mode === 'dashboard') dashboard.open();
   schedulePoll();
   render();
   tick();
@@ -570,6 +591,7 @@ window.addEventListener('hashchange', showMode);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && mode === 'online') syncRoom();
   if (!document.hidden && mode === 'daily') daily.refresh();
+  if (!document.hidden && mode === 'dashboard') dashboard.renderPuzzle();
   schedulePoll();
   tick();
 });
@@ -579,7 +601,8 @@ if (invitation && roomCode.test(invitation)) {
 }
 setupAccount(api, stored, remember, () => {
   assistant.accountChanged();
-  if (mode === 'history') library.open();
+  if (mode === 'history') library.open(replayId);
+  else if (mode === 'dashboard') dashboard.open();
   else if (mode) render();
 });
 showMode();

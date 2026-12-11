@@ -2,7 +2,7 @@ import { HttpError, json } from './http.mjs';
 import { createRoom, joinRoom, roomAction } from './rooms.mjs';
 import { createRun, leaderboard, runAction } from './runs.mjs';
 import { accountSession, loginAccount, logoutAccount, registerAccount } from './accounts.mjs';
-import { coachUsage, getGame, listGames, saveAnalysis, saveGame } from './training.mjs';
+import { coachUsage, getGame, listGames, playerDashboard, saveAnalysis, saveGame } from './training.mjs';
 
 const roomRoute = /^\/api\/rooms\/([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})(?:\/(join|move|resign))?$/;
 const runRoute = /^\/api\/runs\/([0-9a-f-]{36})(?:\/(move|skip))?$/;
@@ -19,6 +19,7 @@ async function route(request, env, ctx, url) {
   if (path === '/api/auth/logout' && method === 'POST') return logoutAccount(db, request);
   if (path === '/api/coach/usage' && method === 'GET') return coachUsage(db, request, now, false);
   if (path === '/api/coach/turn' && method === 'POST') return coachUsage(db, request, now, true);
+  if (path === '/api/dashboard' && method === 'GET') return playerDashboard(db, request, now);
   if (path === '/api/history' && method === 'GET') return listGames(db, request, now, url);
   const timeline = historyRoute.exec(path);
   if (timeline?.[2] && method === 'POST') return saveAnalysis(db, request, now, timeline[1]);

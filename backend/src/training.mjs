@@ -35,6 +35,40 @@ export async function listGames(db, request, now, url) {
   return { games: results.slice(0, pageSize), next: results.length > pageSize ? offset + pageSize : null };
 }
 
+export async function playerDashboard(db, request, now) {
+  const { account_key: accountKey } = await authorizedAccount(db, request, now);
+  const { results: games } = await db.prepare(`
+    WITH recent AS (
+      SELECT id, mode, color, plies, result, title, updated_at, analysis
+      FROM saved_games WHERE account_key = ? ORDER BY updated_at DESC, id LIMIT 60
+    ), analyzed AS (
+      SELECT id FROM recent WHERE mode != 'pgn' AND analysis IS NOT NULL
+      ORDER BY updated_at DESC, id LIMIT 8
+    )
+    SELECT id, mode, color, plies, result, title, updated_at AS updatedAt,
+      CASE WHEN id IN (SELECT id FROM analyzed) THEN (
+        SELECT AVG(json_extract(value, '$[1]')) FROM json_each(recent.analysis)
+      ) END AS accuracy
+    FROM recent ORDER BY updated_at DESC, id
+  `).bind(accountKey).all();
+
+  const results = { wins: 0, draws: 0, losses: 0 };
+  for (const { mode, result, color } of games) {
+    if (mode === 'pgn' || result === 'playing' || result === 'ended') continue;
+    if (result === 'draw') results.draws++;
+    else if (result === color) results.wins++;
+    else results.losses++;
+  }
+  const analyzed = games.filter(game => Number.isFinite(game.accuracy));
+  const accuracy = analyzed.length
+    ? Math.round(analyzed.reduce((sum, game) => sum + game.accuracy, 0) / analyzed.length) : null;
+  const trend = analyzed.reverse().map(game => ({
+    id: game.id, mode: game.mode, updatedAt: game.updatedAt, accuracy: Math.round(game.accuracy),
+  }));
+  const recent = games.slice(0, 5).map(({ accuracy, ...game }) => game);
+  return { results, accuracy, trend, recent };
+}
+
 export async function getGame(db, request, now, id) {
   const { account_key: accountKey } = await authorizedAccount(db, request, now);
   const game = await db.prepare(`SELECT id, mode, color, initial_fen AS initialFen, moves, result, revision, analysis, pgn, title

@@ -23,6 +23,7 @@
         <a href="#speed" data-mode="speed">3 分鐘速通</a>
         <a href="#leaderboard" data-mode="leaderboard">排行榜</a>
         <a href="#history" data-mode="history">我的棋譜</a>
+        <a href="#dashboard" data-mode="dashboard">玩家面板</a>
       </nav>
       <div class="account">
         <div class="account-controls">
@@ -225,6 +226,61 @@
       <button id="history-login" class="button primary ranking-cta" type="button" hidden>登入查看棋譜</button>
       <ul id="history-rows" class="history-rows" hidden></ul>
       <button id="history-more" class="button secondary ranking-cta" type="button" hidden>載入更多</button>
+    </section>
+
+    <section id="dashboard-panel" class="dashboard" aria-labelledby="page-title" hidden>
+      <p id="dashboard-status" role="status" class="status-text"></p>
+      <button id="dashboard-retry" class="button secondary" type="button" hidden>重新載入</button>
+      <div id="dashboard-performance" class="dashboard-performance" hidden>
+        <dl class="dashboard-metrics">
+          <div class="control-card">
+            <dt>完成對局</dt><dd id="dashboard-completed">0</dd>
+            <dd class="dashboard-note">以最近 60 筆棋譜中的站內對局計算</dd>
+          </div>
+          <div class="control-card">
+            <dt>勝率</dt><dd id="dashboard-win-rate">—</dd>
+            <dd class="dashboard-note">勝場 ÷ 完成對局</dd>
+          </div>
+          <div class="control-card">
+            <dt>平均準確度</dt><dd id="dashboard-accuracy">—</dd>
+            <dd id="dashboard-accuracy-note" class="dashboard-note"></dd>
+          </div>
+        </dl>
+        <div class="dashboard-grid">
+          <section class="control-card">
+            <h2>準確度走勢</h2>
+            <p id="dashboard-trend-empty" class="support-text" hidden>在「我的棋譜」分析一盤站內對局，這裡就會顯示準確度。</p>
+            <ol id="dashboard-trend" class="dashboard-trend" aria-label="最近 8 盤已分析的站內對局" hidden></ol>
+          </section>
+          <section class="control-card">
+            <h2>對局結果</h2>
+            <div id="dashboard-results-bar" class="dashboard-results-bar" aria-hidden="true" hidden><span></span><span></span><span></span></div>
+            <dl class="dashboard-results">
+              <div><dt>勝</dt><dd id="dashboard-wins">0</dd></div>
+              <div><dt>和</dt><dd id="dashboard-draws">0</dd></div>
+              <div><dt>負</dt><dd id="dashboard-losses">0</dd></div>
+            </dl>
+          </section>
+        </div>
+      </div>
+      <div class="dashboard-grid">
+        <section id="dashboard-guest" class="control-card" hidden>
+          <h2>查看你的對局紀錄</h2>
+          <p class="support-text">登入後就能查看對局結果、準確度走勢和最近的棋譜。</p>
+          <button id="dashboard-login" class="button primary dashboard-cta" type="button">登入查看戰績</button>
+        </section>
+        <section id="dashboard-recent" class="control-card" hidden>
+          <div class="dashboard-card-heading"><h2>最近棋譜</h2><a href="#history">查看全部</a></div>
+          <p id="dashboard-games-empty" class="support-text" hidden>目前還沒有棋譜。開始一盤對局，或到「我的棋譜」匯入 PGN。</p>
+          <ul id="dashboard-games" class="history-rows" hidden></ul>
+        </section>
+        <section class="control-card dashboard-puzzle">
+          <div class="dashboard-card-heading"><h2>每日棋題</h2><span id="dashboard-puzzle-status" class="board-state"></span></div>
+          <p class="dashboard-puzzle-streak"><strong id="dashboard-streak">0 天</strong> 連續解題</p>
+          <p class="support-text">解題紀錄保存在此瀏覽器。</p>
+          <a id="dashboard-puzzle-link" class="button secondary dashboard-cta" href="#daily">挑戰今日棋題</a>
+        </section>
+      </div>
     </section>
   </main>
 

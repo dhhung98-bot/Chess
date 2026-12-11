@@ -123,6 +123,16 @@ export class DailyPuzzle {
     catch { /* Keep today's result in memory for this tab. */ }
   }
 
+  progress(now = Date.now()) {
+    const day = Math.floor(now / dayMs);
+    const cleared = new Set([...this.#cleared, ...readCleared()]);
+    const solvedToday = cleared.has(day);
+    const latest = solvedToday ? day : day - 1;
+    let streak = 0;
+    while (cleared.has(latest - streak)) streak++;
+    return { solvedToday, streak };
+  }
+
   render() {
     const date = new Date(this.#day * dayMs).toISOString().slice(0, 10);
     el('daily-date').dateTime = date;
@@ -134,9 +144,7 @@ export class DailyPuzzle {
     el('daily-hint').hidden = !!this.outcome;
     el('daily-reveal').hidden = !!this.outcome;
     el('daily-retry').hidden = !this.outcome;
-    const latest = this.#cleared.has(this.#day) ? this.#day : this.#day - 1;
-    let streak = 0;
-    while (this.#cleared.has(latest - streak)) streak++;
+    const { streak } = this.progress(this.#day * dayMs);
     el('daily-streak').textContent = `連續解題 ${streak} 天`;
   }
 }

@@ -8,6 +8,30 @@ const modes = { coach: 'AI 練習', copilot: 'AI 副駕駛', online: '線上對�
 const results = { playing: '未結束', w: '白方勝', b: '黑方勝', draw: '和棋', ended: '已結束' };
 const date = new Intl.DateTimeFormat('zh-Hant', { dateStyle: 'short', timeStyle: 'short' });
 const el = id => document.getElementById(id);
+export const replayHref = id => `#history/${encodeURIComponent(id)}`;
+export const historyTitle = game => game.title || modes[game.mode];
+
+export function historyRow(game, onOpen) {
+  const row = document.createElement('li');
+  const details = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = historyTitle(game);
+  const meta = document.createElement('p');
+  meta.textContent = `${date.format(game.updatedAt)} · 執${game.color === 'w' ? '白' : '黑'} · ${game.plies} 步 · ${results[game.result]}`;
+  details.append(title, meta);
+  const action = document.createElement(onOpen ? 'button' : 'a');
+  action.className = 'button secondary';
+  action.textContent = '復盤';
+  if (onOpen) {
+    action.type = 'button';
+    action.addEventListener('click', () => onOpen(game.id));
+  } else {
+    action.href = replayHref(game.id);
+    action.setAttribute('aria-label', `復盤 ${title.textContent}`);
+  }
+  row.append(details, action);
+  return row;
+}
 
 export function gameResult(game) {
   if (game.isCheckmate()) return game.turn() === 'w' ? 'b' : 'w';
@@ -29,7 +53,10 @@ export class GameHistory {
     this.onChange = onChange;
     this.practice = new MistakePractice(onChange);
     el('history-more').addEventListener('click', () => this.list(false));
-    el('history-back').addEventListener('click', () => this.open());
+    el('history-back').addEventListener('click', () => {
+      if (location.hash.startsWith('#history/')) location.hash = 'history';
+      else this.open();
+    });
     el('history-prev').addEventListener('click', () => this.jump(this.ply - 1));
     el('history-next').addEventListener('click', () => this.jump(this.ply + 1));
     el('history-ply').addEventListener('input', event => this.jump(Number(event.target.value)));
@@ -83,10 +110,10 @@ export class GameHistory {
     }
   }
 
-  open() {
+  open(id) {
     this.close();
     this.onChange();
-    return this.list(true);
+    return this.list(true, id);
   }
 
   close() {
@@ -188,7 +215,7 @@ export class GameHistory {
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
 
-  async list(reset) {
+  async list(reset, id) {
     const status = el('history-status');
     const rows = el('history-rows');
     const more = el('history-more');
@@ -205,13 +232,14 @@ export class GameHistory {
       return;
     }
     el('history-login').hidden = true;
+    if (id) return this.load(id);
     const request = ++this.#request;
     status.textContent = '正在載入棋譜…';
     try {
       if (this.#pending.size && !this.#retry) await this.flush();
       const { games, next } = await this.api(`/history?offset=${this.next}`, { token });
       if (request !== this.#request) return;
-      rows.append(...games.map(game => this.#row(game)));
+      rows.append(...games.map(game => historyRow(game, id => this.load(id))));
       rows.hidden = !rows.childElementCount;
       status.textContent = rows.hidden ? '還沒有棋譜。下棋時會自動保存，也可以匯入 PGN。' : '';
       this.next = next;
@@ -221,23 +249,6 @@ export class GameHistory {
     }
   }
 
-  #row(game) {
-    const row = document.createElement('li');
-    const details = document.createElement('div');
-    const title = document.createElement('strong');
-    title.textContent = game.title || modes[game.mode];
-    const meta = document.createElement('p');
-    meta.textContent = `${date.format(game.updatedAt)} · 執${game.color === 'w' ? '白' : '黑'} · ${game.plies} 步 · ${results[game.result]}`;
-    details.append(title, meta);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'button secondary';
-    button.textContent = '復盤';
-    button.addEventListener('click', () => this.load(game.id));
-    row.append(details, button);
-    return row;
-  }
-
   async load(id) {
     const request = ++this.#request;
     el('history-status').textContent = '正在開啟棋譜…';
@@ -245,6 +256,7 @@ export class GameHistory {
       const record = await this.api(`/history/${id}`, { token: this.token() });
       if (request !== this.#request) return;
       this.#openReview(record);
+      el('history-replay-heading').focus({ preventScroll: true });
     } catch (error) {
       if (request === this.#request) el('history-status').textContent = error.message;
     }
@@ -306,9 +318,9 @@ export class GameHistory {
     el('history-replay').hidden = practicing;
     el('history-mistakes').hidden = !practicing;
     if (practicing) { this.practice.render(); return; }
-    const { mode, result, moves, scores, frames, title } = this.review;
+    const { result, moves, scores, frames } = this.review;
     const move = frames[this.ply].move;
-    el('history-summary').textContent = `${title || modes[mode]} · ${results[result]}`;
+    el('history-summary').textContent = `${historyTitle(this.review)} · ${results[result]}`;
     el('history-prev').disabled = this.ply === 0;
     el('history-next').disabled = this.ply === moves.length;
     const slider = el('history-ply');
